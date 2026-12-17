@@ -28,6 +28,8 @@ test("account reads validate dates and ownership before exposing detail or histo
       historyCalls++;
       return Effect.die("Not expected");
     },
+    createAccount: () => Effect.die("Not expected"),
+    deleteAccount: () => Effect.die("Not expected"),
   };
   const run = <A, E>(
     effect: Effect.Effect<A, E, CurrentUser | AccountRepository>,
@@ -79,14 +81,15 @@ test(
     const a = id(10),
       b = id(11),
       foreign = id(12),
+      unused = id(13),
       other = id(2);
     try {
       await client.unsafe(`
-      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, emoji text, color text,
+      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text,
         annual_interest_rate numeric(5,2), interest_payment_rate numeric(5,2));
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, "from" uuid,
         created_at timestamptz);
-      CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid,
+      CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid REFERENCES accounts(id) ON DELETE RESTRICT,
         amount numeric(12,2), state text);
     `);
       await client`INSERT INTO accounts (id,user_id,name) VALUES (${a},${user.id},'Main'), (${b},${user.id},'Savings'), (${foreign},${other},'Private')`;
@@ -167,6 +170,20 @@ test(
       assert.equal(empty.total_balance, "0.00");
       assert.equal(empty.income, "0.00");
       assert.equal(empty.history.length, 31);
+      await client`INSERT INTO accounts (id,user_id,name) VALUES (${unused},${user.id},'Unused')`;
+      const remove = (owner: string, accountId: string) =>
+        run(
+          Effect.flatMap(AccountRepository, (repo) =>
+            repo.deleteAccount(owner, accountId).pipe(
+              Effect.catchTag("AccountInUse", (error) => Effect.succeed(error._tag)),
+            ),
+          ),
+        );
+      assert.equal(await remove(user.id, a), "AccountInUse");
+      assert.equal(await remove(other, unused), false);
+      assert.equal(await remove(user.id, unused), true);
+      assert.equal(await remove(user.id, unused), false);
+      assert.equal((await client`SELECT count(*)::int AS n FROM accounts`)[0]!.n, 3);
     } finally {
       await client.end();
     }

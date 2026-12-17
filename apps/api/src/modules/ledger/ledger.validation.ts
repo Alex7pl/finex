@@ -34,6 +34,15 @@ export const movementInput = z.strictObject({
     ctx.addIssue({ code: "custom", path: ["splits"], message: "Split amounts must equal movement amount" });
   }
 });
+// Transfers move money between two owned accounts; they never carry a category or a pending state.
+export const transferInput = z.strictObject({
+  type: z.literal("transfer"), amount: positiveMoney,
+  description: z.string().trim().max(1000).nullable().default(null),
+  from_account_id: z.uuid(), to_account_id: z.uuid(),
+}).refine((value) => value.from_account_id !== value.to_account_id, {
+  path: ["to_account_id"], message: "Origin and destination accounts must differ",
+});
+export const createMovementInput = z.discriminatedUnion("type", [movementInput, transferInput]);
 export const accrualInput = z.strictObject({
   amount: positiveMoney.optional(), description: z.string().trim().max(1000).optional(), splits: splitsInput.optional(),
 });

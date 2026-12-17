@@ -6,3 +6,8 @@ export class AccountNotFound extends Schema.TaggedError<AccountNotFound>()(
     message: Schema.String,
   },
 ) {}
+
+export class AccountInUse extends Schema.TaggedError<AccountInUse>()(
+  "AccountInUse",
+  { id: Schema.String },
+) {}

@@ -34,17 +34,17 @@ try {
       await tx`insert into ${tx(table)} ${tx({ id: rowId, user_id: userId, ...values })} on conflict (id) do nothing`;
       return rowId;
     };
-    for (const [key, name, emoji, color, rate] of [
-      ['daily', 'Mock · Cuenta principal', '🏦', '#2563eb', null],
-      ['savings', 'Mock · Cuenta remunerada', '🌱', '#16a34a', '2.50'],
-      ['cash', 'Mock · Efectivo', '💵', '#f59e0b', null],
-      ['card', 'Mock · Tarjeta de crédito', '💳', '#ef4444', null],
-      ['empty', 'Mock · Cuenta sin movimientos', '🆕', '#8b5cf6', null],
+    for (const [key, name, color, rate] of [
+      ['daily', 'Mock · Cuenta principal', '#2563eb', null],
+      ['savings', 'Mock · Cuenta remunerada', '#16a34a', '2.50'],
+      ['cash', 'Mock · Efectivo', '#f59e0b', null],
+      ['card', 'Mock · Tarjeta de crédito', '#ef4444', null],
+      ['empty', 'Mock · Cuenta sin movimientos', '#8b5cf6', null],
     ]) {
       // Account keys deliberately match accountId().
       const [existing] = await tx`select user_id from accounts where id = ${accountId(key)}`;
       if (existing && existing.user_id !== userId) throw new Error('Unexpected account owner');
-      await tx`insert into accounts ${tx({id: accountId(key), user_id: userId, name, emoji, color,
+      await tx`insert into accounts ${tx({id: accountId(key), user_id: userId, name, color,
         annual_interest_rate: rate, interest_payment_rate: rate})} on conflict (id) do nothing`;
     }
     for (const [key, name, kind, emoji, color] of [

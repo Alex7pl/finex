@@ -6,22 +6,25 @@ import {
   WalletIcon,
   XIcon,
 } from "@phosphor-icons/react";
+import { Link } from "react-router";
 import { Orb, PaintTexture } from "@/components/art/Paint.js";
 import type { UserProfile } from "@finex/shared/users/users.schema.js";
 
+export type NavigationSection = "summary" | "accounts";
+
 const navItems = [
-  { label: "Resumen", icon: SquaresFourIcon, active: true },
-  { label: "Cuentas", icon: WalletIcon },
-  { label: "Movimientos", icon: ReceiptIcon },
-  { label: "Presupuestos", icon: TargetIcon },
-  { label: "Objetivos", icon: PiggyBankIcon },
+  { label: "Resumen", icon: SquaresFourIcon, to: "/dashboard", section: "summary" },
+  { label: "Cuentas", icon: WalletIcon, to: "/accounts", section: "accounts" },
+  { label: "Movimientos", icon: ReceiptIcon, to: "/dashboard#movimientos" },
+  { label: "Presupuestos", icon: TargetIcon, to: "/dashboard#presupuestos" },
+  { label: "Objetivos", icon: PiggyBankIcon, to: "/dashboard#objetivos" },
 ];
 
 const mobileItems = [
-  { label: "Resumen", icon: SquaresFourIcon, active: true },
-  { label: "Cuentas", icon: WalletIcon },
-  { label: "Movimientos", icon: ReceiptIcon },
-  { label: "Objetivos", icon: TargetIcon },
+  { label: "Resumen", icon: SquaresFourIcon, to: "/dashboard", section: "summary" },
+  { label: "Cuentas", icon: WalletIcon, to: "/accounts", section: "accounts" },
+  { label: "Movimientos", icon: ReceiptIcon, to: "/dashboard#movimientos" },
+  { label: "Objetivos", icon: TargetIcon, to: "/dashboard#objetivos" },
 ];
 
 const fluid =
@@ -111,11 +114,13 @@ export function DashboardSidebar({
   onClose,
   user,
   onOpenProfile,
+  current = "summary",
 }: {
   open: boolean;
   onClose: () => void;
   user: UserProfile;
   onOpenProfile: () => void;
+  current?: NavigationSection;
 }) {
   return (
     <>
@@ -151,20 +156,24 @@ export function DashboardSidebar({
           aria-label="Navegación principal"
           className="flex flex-col gap-0.5"
         >
-          {navItems.map(({ label, icon: Icon, active }) => (
-            <a
-              key={label}
-              href={active ? "/dashboard" : `#${label.toLowerCase()}`}
-              aria-current={active ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 px-3 text-sm ${fluid} ${active ? activeItem : idleItem}`}
-            >
-              <Icon size={18} weight="light" aria-hidden="true" />
-              <span className="flex-1">{label}</span>
-              {active ? (
-                <span aria-hidden="true" className="light-node size-1.5" />
-              ) : null}
-            </a>
-          ))}
+          {navItems.map(({ label, icon: Icon, to, section }) => {
+            const active = section === current;
+            return (
+              <Link
+                key={label}
+                to={to}
+                onClick={onClose}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-3 px-3 text-sm ${fluid} ${active ? activeItem : idleItem}`}
+              >
+                <Icon size={18} weight="light" aria-hidden="true" />
+                <span className="flex-1">{label}</span>
+                {active ? (
+                  <span aria-hidden="true" className="light-node size-1.5" />
+                ) : null}
+              </Link>
+            );
+          })}
         </nav>
         <div className="mt-auto flex flex-col gap-1 text-[13px]">
           <PlanCard />
@@ -178,32 +187,37 @@ export function DashboardSidebar({
 export function MobileNavigation({
   user,
   onOpenProfile,
+  current = "summary",
 }: {
   user: UserProfile;
   onOpenProfile: () => void;
+  current?: NavigationSection;
 }) {
   return (
     <nav
       aria-label="Navegación móvil"
       className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 bg-night-soft px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden"
     >
-      {mobileItems.map(({ label, icon: Icon, active }) => (
-        <a
-          key={label}
-          href={active ? "/dashboard" : `#${label.toLowerCase()}`}
-          aria-current={active ? "page" : undefined}
-          className={`relative flex flex-col items-center gap-1 py-2 text-xs ${fluid} ${active ? "text-ivory" : "text-[#a9b2af]"}`}
-        >
-          {active ? (
-            <span
-              aria-hidden="true"
-              className="light-node absolute top-0 size-1.5"
-            />
-          ) : null}
-          <Icon size={20} weight="light" aria-hidden="true" />
-          {label}
-        </a>
-      ))}
+      {mobileItems.map(({ label, icon: Icon, to, section }) => {
+        const active = section === current;
+        return (
+          <Link
+            key={label}
+            to={to}
+            aria-current={active ? "page" : undefined}
+            className={`relative flex flex-col items-center gap-1 py-2 text-xs ${fluid} ${active ? "text-ivory" : "text-[#a9b2af]"}`}
+          >
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="light-node absolute top-0 size-1.5"
+              />
+            ) : null}
+            <Icon size={20} weight="light" aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
       <ProfileButton user={user} onOpenProfile={onOpenProfile} compact />
     </nav>
   );

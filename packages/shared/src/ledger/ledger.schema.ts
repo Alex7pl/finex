@@ -32,6 +32,10 @@ export type MovementWrite = {
   type: "income" | "expense"; amount: string; description: string | null;
   category_id: string | null; splits: readonly SplitWrite[];
 };
+export type TransferWrite = {
+  type: "transfer"; amount: string; description: string | null;
+  from_account_id: string; to_account_id: string;
+};
 export type AccrualWrite = {
   amount?: string; description?: string; splits?: readonly SplitWrite[];
 };

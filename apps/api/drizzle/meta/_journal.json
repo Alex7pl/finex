@@ -43,6 +43,13 @@
       "when": 1793212816916,
       "tag": "0005_chunky_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793617263928,
+      "tag": "0006_lucky_inhumans",
+      "breakpoints": true
     }
   ]
 }

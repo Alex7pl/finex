@@ -5,7 +5,7 @@ import { SourceNotFound, type SourceKind } from "@finex/shared/ledger/ledger.sch
 import { TransactionRepository } from "../transactions/transactions.repository.js";
 import { invalid, parse } from "../budgets/planning.validation.js";
 import { LedgerRepository } from "./ledger.repository.js";
-import { accrualInput, debtInput, debtPatch, incomeInput, incomePatch, movementInput, settlementInput } from "./ledger.validation.js";
+import { accrualInput, createMovementInput, debtInput, debtPatch, incomeInput, incomePatch, settlementInput } from "./ledger.validation.js";
 
 export function listSources(kind: SourceKind, rawId?: unknown) {
   return Effect.gen(function* () {
@@ -42,9 +42,9 @@ export function deleteSource(kind: SourceKind, rawId: unknown) {
 export function createMovement(raw: unknown) {
   return Effect.gen(function* () {
     const user = yield* CurrentUser;
-    const data = yield* parse(movementInput, raw);
+    const data = yield* parse(createMovementInput, raw);
     const repo = yield* LedgerRepository;
-    const id = yield* repo.createMovement(user.id, data);
+    const id = yield* (data.type === "transfer" ? repo.createTransfer(user.id, data) : repo.createMovement(user.id, data));
     const transactions = yield* TransactionRepository;
     const movement = yield* transactions.findById(user.id, id);
     if (!movement) return yield* Effect.fail(invalid("Created movement could not be read"));

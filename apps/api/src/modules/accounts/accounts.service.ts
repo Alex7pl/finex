@@ -1,8 +1,8 @@
+import { CurrentUser } from "@/runtime/request-context.js";
+import { AccountNotFound } from "@finex/shared/accounts/accounts.errors.js";
+import { ValidationError } from "@finex/shared/errors.js";
 import { Effect } from "effect";
 import { z } from "zod";
-import { ValidationError } from "@finex/shared/errors.js";
-import { AccountNotFound } from "@finex/shared/accounts/accounts.errors.js";
-import { CurrentUser } from "@/runtime/request-context.js";
 import { AccountRepository } from "./accounts.repository.js";
 
 function decode<T extends z.ZodType>(schema: T, raw: unknown) {
@@ -76,5 +76,40 @@ export function getHistoryBalance(raw: unknown) {
       query.interval,
       query.accountId,
     );
+  });
+}
+export function createAccount(raw: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const input = yield* decode(
+      z.strictObject({
+        name: z.string().min(1).max(255),
+        color: z.string().optional(),
+        annual_interest_rate: z
+          .string()
+          .regex(/^\d+(\.\d+)?$/)
+          .optional(),
+        interest_payment_rate: z
+          .string()
+          .regex(/^\d+(\.\d+)?$/)
+          .optional(),
+      }),
+      raw,
+    );
+    const repo = yield* AccountRepository;
+    return yield* repo.createAccount(user.id, input);
+  });
+}
+export function deleteAccount(raw: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const id = yield* decode(z.uuid(), raw);
+    const repo = yield* AccountRepository;
+    if (!(yield* repo.getAccountById(user.id, id))) {
+      return yield* Effect.fail(
+        new AccountNotFound({ message: "Account not found" }),
+      );
+    }
+    return yield* repo.deleteAccount(user.id, id);
   });
 }

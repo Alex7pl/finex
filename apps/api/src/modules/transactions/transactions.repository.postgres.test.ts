@@ -19,7 +19,7 @@ test("Postgres transaction listing, grouping, filters and ownership", {
   const user = id(1), other = id(2), a = id(10), b = id(11), foreign = id(12);
   try {
     await client.unsafe(`
-      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, emoji text, color text);
+      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text);
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, name text, kind text, emoji text, color text,
         created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text,

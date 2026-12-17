@@ -82,7 +82,6 @@ El detalle devuelve el mismo DTO que cada elemento del listado:
   "from_account": {
     "id": "00000000-0000-4000-8000-000000000010",
     "name": "Principal",
-    "emoji": null,
     "color": null
   },
   "splits": [{
@@ -90,7 +89,6 @@ El detalle devuelve el mismo DTO que cada elemento del listado:
     "account": {
       "id": "00000000-0000-4000-8000-000000000011",
       "name": "Ahorro",
-      "emoji": "🏦",
       "color": "#ffffff"
     },
     "amount": "100.10",
@@ -106,7 +104,7 @@ mediante `transaction_id`; no se emparejan movimientos por coincidencia de fecha
 o importe. Filtrar por una cuenta siempre devuelve todas las partes del movimiento.
 
 Para una UI de transferencia, usar `is_internal_transfer`, `from_account` y
-`splits[].account`. Cada cuenta incluye nombre, emoji y color. `from_account`
+`splits[].account`. Cada cuenta incluye nombre y color. `from_account`
 puede ser nulo en otros movimientos. Los importes conservan la precisión del
 modelo como texto decimal; `amount` mantiene el signo almacenado y `kind` permite
 distinguir ingresos, gastos y transferencias sin inferirlo del signo.
@@ -156,7 +154,7 @@ servicio y HTTP siguen ejecutándose.
 
 ## Crear un movimiento puntual
 
-`POST /transactions` requiere sesión y origen web permitido. Solo permite `income` y `expense`.
+`POST /transactions` requiere sesión y origen web permitido. Permite `income`, `expense` y `transfer`.
 Los importes son positivos y se expresan como texto decimal. El tipo determina su efecto sobre el saldo.
 
 ```json
@@ -176,6 +174,25 @@ La suma de los splits debe coincidir exactamente con el importe. Se permiten spl
 el estado por defecto de un split explícito es `Completed`. Todas las cuentas y la categoría deben ser propias,
 y la categoría debe coincidir con el tipo. El movimiento puntual no admite `debt_id` ni `income_id` en la petición;
 los vínculos se crean exclusivamente mediante el devengo del origen.
+
+### Transferencias
+
+Una transferencia entre cuentas propias usa el mismo endpoint con otro cuerpo:
+
+```json
+{
+  "type": "transfer",
+  "description": "Aportación a ahorros",
+  "amount": "350.00",
+  "from_account_id": "<uuid-cuenta-principal>",
+  "to_account_id": "<uuid-ahorro>"
+}
+```
+
+Origen y destino deben ser cuentas distintas del usuario autenticado y el importe debe ser positivo.
+No admite `category_id`, `splits` ni `state`: se crea siempre completada, con `from` como origen y un
+único split `Completed` al destino, por lo que la respuesta tiene `is_internal_transfer: true`.
+Cualquier cuenta ajena o inexistente devuelve `400 ValidationError` sin escribir nada.
 
 ## Pagar, cobrar o repartir un movimiento
 

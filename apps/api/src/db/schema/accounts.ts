@@ -19,7 +19,6 @@ export const accounts = pgTable(
       .notNull(),
 
     name: text("name").notNull(),
-    emoji: varchar("emoji"),
     color: varchar("color"),
 
     annual_interest_rate: rateColumn("annual_interest_rate"),

@@ -1,3 +1,6 @@
+import { ArrowRightIcon } from "@phosphor-icons/react";
+import { Link } from "react-router";
+import { AccountMark } from "@/modules/accounts/components/AccountMark.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
 import { formatMoney } from "../dashboard-money.js";
 
@@ -11,11 +14,21 @@ export function AccountsWidget({
   return (
     <section
       id="cuentas"
-      className="flex h-full min-h-[300px] flex-col gap-4 bg-ivory-soft p-7"
+      className="group relative flex h-full min-h-[300px] flex-col gap-4 bg-ivory-soft p-7 transition-colors duration-500 has-[a:hover]:bg-[#f6f0e4]"
       aria-labelledby="accounts-title"
     >
+      {/* Todo el widget lleva a Cuentas: el enlace del título se extiende sobre la tarjeta. */}
       <h2 id="accounts-title" className="text-[15px] font-semibold text-ink">
-        Mis cuentas
+        <Link
+          to="/accounts"
+          className="flex items-center justify-between gap-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-4 focus-visible:after:outline-gold-deep"
+        >
+          Mis cuentas
+          <span className="flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors duration-500 group-has-[a:hover]:text-ink">
+            Ver cuentas
+            <ArrowRightIcon size={14} aria-hidden="true" />
+          </span>
+        </Link>
       </h2>
       <p className="text-xs text-ink-muted">
         Saldos actuales · movimientos completados
@@ -53,7 +66,7 @@ export function AccountsWidget({
                 className="flex items-center justify-between gap-3 border-b border-stone-line py-3 last:border-0"
               >
                 <span className="flex items-center gap-3">
-                  <span aria-hidden="true">{account.emoji ?? "◈"}</span>
+                  <AccountMark color={account.color} />
                   <strong className="text-[13px] font-semibold text-ink">
                     {account.name}
                   </strong>

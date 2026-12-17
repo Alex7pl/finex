@@ -9,7 +9,6 @@ export const TransactionState = Schema.Literal("Completed", "Pending", "Mixed");
 export const TransactionAccount = Schema.Struct({
   id: Schema.UUID,
   name: Schema.String,
-  emoji: Schema.NullOr(Schema.String),
   color: Schema.NullOr(Schema.String),
 });
 export const TransactionSplit = Schema.Struct({

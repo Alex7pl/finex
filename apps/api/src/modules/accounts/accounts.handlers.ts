@@ -1,7 +1,10 @@
-import express from "express";
+import { requireAllowedOrigin } from "@/middleware/allowed-origin.middleware.js";
 import { makeHandler } from "@/middleware/make-handler.js";
 import { runProtected } from "@/runtime/run-request.js";
+import express from "express";
 import {
+  createAccount,
+  deleteAccount,
   getAccountById,
   getHistoryBalance,
   getUserAccounts,
@@ -20,6 +23,16 @@ export function createAccountRouter(run = runProtected) {
   router.get(
     "/:accountId",
     makeHandler(run)((req) => getAccountById(req.params.accountId)),
+  );
+  router.post(
+    "/",
+    requireAllowedOrigin,
+    makeHandler(run)((req) => createAccount(req.body)),
+  );
+  router.delete(
+    "/:accountId",
+    requireAllowedOrigin,
+    makeHandler(run)((req) => deleteAccount(req.params.accountId)),
   );
   return router;
 }

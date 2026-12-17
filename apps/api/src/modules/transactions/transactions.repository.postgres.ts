@@ -34,7 +34,7 @@ function visibleTransactions(userId: string) {
 }
 
 const accountJson = (alias: SQL) => sql`jsonb_build_object(
-  'id', ${alias}.id, 'name', ${alias}.name, 'emoji', ${alias}.emoji, 'color', ${alias}.color)`;
+  'id', ${alias}.id, 'name', ${alias}.name, 'color', ${alias}.color)`;
 const dto = sql`jsonb_build_object(
   'id', t.id, 'type', t.type, 'kind', t.kind,
   'category_id', (SELECT c.id FROM categories c WHERE c.id = t.category_id AND c.user_id = t.user_id),

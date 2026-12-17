@@ -29,6 +29,7 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
     delete: () => Effect.fail(new SourceNotFound({ id: uuid })),
     accrue: (owner, kind, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: `accrue-${kind}`, data }); return Effect.succeed(uuid); },
     createMovement: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "movement", data }); return Effect.succeed(uuid); },
+    createTransfer: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "transfer", data }); return Effect.succeed(uuid); },
     settle: (owner, id, splits) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: "settle", data: splits }); return Effect.void; },
   };
   const transactions = { findById: () => Effect.succeed(movement) } as unknown as typeof TransactionRepository.Service;
@@ -62,12 +63,17 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
     assert.equal(calls.at(-1)?.method, "accrue-income");
     const splits = [{ account_id: uuid, amount: "850", state: "Completed" }];
     assert.equal((await request("POST", "/transactions", { type: "expense", amount: "850", splits })).status, 200);
+    const destination = "00000000-0000-4000-8000-000000000099";
+    assert.equal((await request("POST", "/transactions", { type: "transfer", amount: "100", from_account_id: uuid, to_account_id: destination })).status, 200);
+    assert.deepEqual(calls.at(-1), { method: "transfer", data: { type: "transfer", amount: "100", description: null, from_account_id: uuid, to_account_id: destination } });
     assert.equal((await request("PUT", `/transactions/${uuid}/splits`, { splits })).status, 200);
     assert.equal(calls.at(-1)?.method, "settle");
     const before = calls.length;
     for (const [method, path, body] of [
       ["POST", "/transactions", { type: "expense", amount: "849", splits }],
       ["POST", "/transactions", { type: "Fixed_income", amount: "850", splits }],
+      ["POST", "/transactions", { type: "transfer", amount: "100", from_account_id: uuid, to_account_id: uuid }],
+      ["POST", "/transactions", { type: "transfer", amount: "100", from_account_id: uuid, to_account_id: destination, category_id: uuid }],
       ["POST", "/incomes", { name: "Salary", amount: "1", account_id: uuid, capital: "1" }],
       ["PATCH", `/debts/${uuid}`, {}], ["POST", "/debts/not-a-uuid/accrue", {}],
     ] as const) assert.equal((await request(method, path, body)).status, 400);

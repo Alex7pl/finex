@@ -1,10 +1,12 @@
 import { DatabaseService } from "@/db/db.service.js";
+import { AccountInUse } from "@finex/shared/accounts/accounts.errors.js";
+import { accounts } from "@/db/schema/accounts.js";
 import { DatabaseError } from "@/shared/errors.js";
 import type {
   HistoryBalance,
   UpdatedAccount,
 } from "@finex/shared/accounts/accounts.schema.js";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 import { AccountRepository } from "./accounts.repository.js";
 
@@ -42,7 +44,7 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
       attempt(async () => {
         const rows = await db.execute<UpdatedAccount>(sql`
       WITH ${movements(userId)}
-      SELECT a.id, a.name, a.emoji, a.color, a.annual_interest_rate::text,
+      SELECT a.id, a.name, a.color, a.annual_interest_rate::text,
         a.interest_payment_rate::text, COALESCE(sum(m.amount), 0)::numeric(20,2)::text AS balance
       FROM accounts a LEFT JOIN movements m ON m.account_id = a.id AND m.period <= now()
       WHERE a.user_id = ${userId} ${accountId ? sql`AND a.id = ${accountId}::uuid` : sql``}
@@ -93,6 +95,43 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
         FROM summary
       `);
           return rows[0]!;
+        }),
+      // A new account has no movements yet, so its balance starts at zero.
+      createAccount: (userId, input) =>
+        attempt(async () => {
+          const [row] = await db
+            .insert(accounts)
+            .values({ ...input, user_id: userId })
+            .returning();
+          return {
+            id: row!.id,
+            name: row!.name,
+            color: row!.color,
+            annual_interest_rate: row!.annual_interest_rate,
+            interest_payment_rate: row!.interest_payment_rate,
+            balance: "0.00",
+          };
+        }),
+      // Returns false when the account does not exist or belongs to another user.
+      deleteAccount: (userId, accountId) =>
+        Effect.tryPromise({
+          try: async () => {
+            const rows = await db
+              .delete(accounts)
+              .where(and(eq(accounts.user_id, userId), eq(accounts.id, accountId)))
+              .returning({ id: accounts.id });
+            return rows.length > 0;
+          },
+          catch: (cause) => {
+            // Drizzle wraps PostgreSQL errors. RESTRICT keeps movements, debts, incomes and savings linked to it.
+            const error = cause as { code?: string; cause?: { code?: string } };
+            const inUse = [error.code, error.cause?.code].some(
+              (code) => code === "23503" || code === "23001",
+            );
+            return inUse
+              ? new AccountInUse({ id: accountId })
+              : new DatabaseError({ message: "Account deletion failed", cause });
+          },
         }),
     });
   }),

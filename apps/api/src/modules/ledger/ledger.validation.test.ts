@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { debtInput, debtPatch, incomePatch, movementInput, accrualInput } from "./ledger.validation.js";
+import { debtInput, debtPatch, incomePatch, movementInput, accrualInput, createMovementInput, transferInput } from "./ledger.validation.js";
 const account = "00000000-0000-4000-8000-000000000001";
 test("movement writes require exact positive allocations and reject source forgery and removed types", () => {
   const base = { type: "income", amount: "0.30", splits: [{ account_id: account, amount: "0.10" }, { account_id: account, amount: "0.20" }] };
@@ -9,6 +9,18 @@ test("movement writes require exact positive allocations and reject source forge
     { type: "Variable_expense" }, { type: "transfer" }, { debt_id: account }, { income_id: account },
     { splits: [] }, { splits: [{ account_id: account, amount: "0.30", state: "Unknown" }] } ]) {
     assert.equal(movementInput.safeParse({ ...base, ...change }).success, false);
+  }
+});
+test("transfers require distinct accounts, a positive amount and no category, splits or state", () => {
+  const other = "00000000-0000-4000-8000-000000000002";
+  const base = { type: "transfer", amount: "25.50", from_account_id: account, to_account_id: other };
+  assert.deepEqual(createMovementInput.parse(base), { ...base, description: null });
+  assert.equal(createMovementInput.parse({ type: "expense", amount: "1", splits: [{ account_id: account, amount: "1" }] }).type, "expense");
+  for (const change of [ { to_account_id: account }, { amount: "0" }, { amount: "-1" }, { amount: "1.001" },
+    { category_id: null }, { category_id: account }, { splits: [] }, { state: "Pending" }, { from: account },
+    { from_account_id: "not-a-uuid" }, { to_account_id: undefined } ]) {
+    assert.equal(transferInput.safeParse({ ...base, ...change }).success, false);
+    assert.equal(createMovementInput.safeParse({ ...base, ...change }).success, false);
   }
 });
 test("sources and accruals accept unlimited debts and variable amounts without scheduling metadata", () => {

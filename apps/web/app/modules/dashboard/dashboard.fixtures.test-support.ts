@@ -15,7 +15,6 @@ export const dashboardFixture: DashboardData = {
     {
       id: accountId,
       name: "Mi cuenta real",
-      emoji: null,
       color: null,
       annual_interest_rate: null,
       interest_payment_rate: null,
@@ -92,7 +91,6 @@ export const dashboardFixture: DashboardData = {
         from_account: {
           id: accountId,
           name: "Mi cuenta real",
-          emoji: null,
           color: null,
         },
         splits: [
@@ -101,7 +99,6 @@ export const dashboardFixture: DashboardData = {
             account: {
               id: destinationId,
               name: "Destino real",
-              emoji: null,
               color: null,
             },
             amount: "60.00",

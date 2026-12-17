@@ -54,7 +54,7 @@ proporciones visuales convierten sus valores a números.
 
 ## API de cuentas completada para esta conexión
 
-- `GET /accounts`: array `UpdatedAccount`, con emoji/color y tipos de interés
+- `GET /accounts`: array `UpdatedAccount`, con color y tipos de interés
   nullable. Los tipos de interés son texto decimal, igual que PostgreSQL.
 - `GET /accounts/:accountId`: detalle exclusivo del propietario.
 - `GET /accounts/balance-history?dateFrom=<ISO>&dateTo=<ISO>&interval=day|month&accountId=<uuid>`:

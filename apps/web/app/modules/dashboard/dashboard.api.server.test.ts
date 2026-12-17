@@ -79,7 +79,7 @@ test("dashboard BFF authenticates first, validates nullable DTOs, forwards rotat
       ),
   );
   assert.equal(result.data.user.username, dashboardFixture.user.username);
-  assert.equal(result.data.accounts[0].emoji, null);
+  assert.equal(result.data.accounts[0].color, null);
   assert.equal(result.data.transaction?.id, transactionId);
   const transactions = new URL(
     mock.paths.find((path) => path.startsWith("/transactions?"))!,

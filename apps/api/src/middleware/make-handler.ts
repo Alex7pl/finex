@@ -17,7 +17,7 @@ import {
 } from "@finex/shared/errors.js";
 import { Cause, Effect, Exit, Option } from "effect";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { AccountNotFound } from "~/packages/shared/dist/accounts/accounts.errors.js";
+import { AccountInUse, AccountNotFound } from "~/packages/shared/dist/accounts/accounts.errors.js";
 import type { AuthenticatedUser } from "../runtime/request-context.js";
 import { runProtected, runPublic } from "../runtime/run-request.js";
 import { DatabaseError } from "../shared/errors.js";
@@ -33,6 +33,7 @@ type AppError =
   | SavingsNotFound
   | TransactionNotFound
   | AccountNotFound
+  | AccountInUse
   | SourceNotFound
   | DatabaseError;
 
@@ -42,6 +43,7 @@ const STATUS: Record<AppError["_tag"], number> = {
   UserNotFound: 404,
   UserAlreadyExists: 409,
   AccountNotFound: 404,
+  AccountInUse: 409,
   TransactionNotFound: 404,
   CategoryNotFound: 404,
   CategoryInUse: 409,

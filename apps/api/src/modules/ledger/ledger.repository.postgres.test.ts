@@ -18,7 +18,7 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
   const user = id(1), other = id(2), a = id(10), b = id(11), foreign = id(12), expense = id(20), income = id(21);
   try {
     await client.unsafe(`
-      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, emoji text, color text);
+      CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text);
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, kind text, name text, emoji text, color text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), quota numeric(12,2), capital numeric(12,2), interests numeric(12,2), time_limit timestamptz, is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), amount numeric(12,2), is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
@@ -120,6 +120,24 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       const data = await run(transactions.findById(user, movement));
       assert.equal(data?.debt_id, null);
       assert.equal(data?.income_id, null);
+    });
+    await t.test("transfer moves a completed amount between two owned accounts without category", async () => {
+      const movement = await run(repo.createTransfer(user, { type: "transfer", amount: "15.25", description: "Ahorro",
+        from_account_id: a, to_account_id: b }));
+      const data = await run(transactions.findById(user, movement));
+      assert.equal(data?.type, "transfer");
+      assert.equal(data?.amount, "15.25");
+      assert.equal(data?.category_id, null);
+      assert.equal(data?.state, "Completed");
+      assert.equal(data?.is_internal_transfer, true);
+      assert.equal(data?.from_account?.id, a);
+      assert.deepEqual(data?.splits.map((s) => [s.account.id, s.amount, s.state]), [[b, "15.25", "Completed"]]);
+      const before = (await client`SELECT count(*)::int AS n FROM transactions`)[0]!.n;
+      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: foreign }));
+      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: foreign, to_account_id: a }));
+      await rejected(repo.createTransfer(other, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: b }));
+      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: a }));
+      assert.equal((await client`SELECT count(*)::int AS n FROM transactions`)[0]!.n, before);
     });
   } finally { await client.end(); }
 });

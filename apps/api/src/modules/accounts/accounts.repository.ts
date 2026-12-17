@@ -1,9 +1,11 @@
 import { DatabaseError } from "@/shared/errors.js";
-import { Context, Effect } from "effect";
+import type { AccountInUse } from "@finex/shared/accounts/accounts.errors.js";
 import {
+  CreateAccountInput,
   HistoryBalance,
   UpdatedAccount,
 } from "@finex/shared/accounts/accounts.schema.js";
+import { Context, Effect } from "effect";
 
 export class AccountRepository extends Context.Tag("AccountRepository")<
   AccountRepository,
@@ -22,5 +24,13 @@ export class AccountRepository extends Context.Tag("AccountRepository")<
       interval: "day" | "month",
       accountId?: string,
     ) => Effect.Effect<HistoryBalance, DatabaseError>;
+    createAccount: (
+      userId: string,
+      input: CreateAccountInput,
+    ) => Effect.Effect<UpdatedAccount, DatabaseError>;
+    deleteAccount: (
+      userId: string,
+      accountId: string,
+    ) => Effect.Effect<boolean, DatabaseError | AccountInUse>;
   }
 >() {}

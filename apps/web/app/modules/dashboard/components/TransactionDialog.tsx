@@ -65,7 +65,7 @@ export function TransactionDialog({
               className="flex items-center justify-between gap-3 border-b border-stone-line py-3 text-sm last:border-0"
             >
               <span>
-                {split.account.emoji} {split.account.name}
+                {split.account.name}
                 <small className="mt-1 block text-ink-muted">
                   {stateLabel(split.state)}
                 </small>

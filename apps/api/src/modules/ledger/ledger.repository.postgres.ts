@@ -5,7 +5,7 @@ import { DatabaseService } from "@/db/db.service.js";
 import { DatabaseError } from "@/shared/errors.js";
 import { cents, money } from "@/shared/money.js";
 import { ValidationError } from "@finex/shared/errors.js";
-import { SourceNotFound, type SourceDto, type SourceKind, type SourceWrite, type MovementWrite, type SplitWrite } from "@finex/shared/ledger/ledger.schema.js";
+import { SourceNotFound, type SourceDto, type SourceKind, type SourceWrite, type MovementWrite, type TransferWrite, type SplitWrite } from "@finex/shared/ledger/ledger.schema.js";
 import { TransactionNotFound } from "@finex/shared/transactions/transactions.errors.js";
 import { invalid } from "../budgets/planning.validation.js";
 import { debtInput, incomeInput } from "./ledger.validation.js";
@@ -54,6 +54,17 @@ async function insertMovement(tx: Tx, user: string, data: MovementWrite, source?
     VALUES (${id}::uuid, ${user}::uuid, ${data.type}, ${data.description}, ${data.amount}::numeric, ${data.category_id}::uuid,
       ${source?.kind === "debt" ? source.id : null}::uuid, ${source?.kind === "income" ? source.id : null}::uuid)`);
   await insertSplits(tx, id, data.splits);
+  return id;
+}
+async function insertTransfer(tx: Tx, user: string, data: TransferWrite) {
+  if (data.from_account_id === data.to_account_id || cents(data.amount) <= 0n) {
+    throw invalid("Transfers require distinct accounts and a positive amount");
+  }
+  await validateReferences(tx, user, "expense", null, [data.from_account_id, data.to_account_id]);
+  const id = randomUUID();
+  await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, "from")
+    VALUES (${id}::uuid, ${user}::uuid, 'transfer', ${data.description}, ${data.amount}::numeric, NULL, ${data.from_account_id}::uuid)`);
+  await insertSplits(tx, id, [{ account_id: data.to_account_id, amount: data.amount, state: "Completed" }]);
   return id;
 }
 async function accrued(tx: Tx, user: string, kind: SourceKind, id: string) {
@@ -148,6 +159,7 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
       await tx.execute(sql`DELETE FROM ${table(kind)} WHERE id = ${id}::uuid AND user_id = ${user}::uuid`);
     })),
     createMovement: (user, data) => run(() => db.transaction((tx) => insertMovement(tx, user, data))),
+    createTransfer: (user, data) => run(() => db.transaction((tx) => insertTransfer(tx, user, data))),
     accrue: (user, kind, id, input) => run(() => db.transaction(async (tx) => {
       const source = await lockSource(tx, user, kind, id);
       if (!source.is_active) throw invalid("Inactive sources cannot accrue movements");
