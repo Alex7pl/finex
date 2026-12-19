@@ -4,7 +4,7 @@ import {
   stateLabel,
   transactionAmount,
   transferRoute,
-} from "../widgets/TransactionsWidget.js";
+} from "../../movements/movements.format.js";
 import { DashboardDialog } from "./DashboardDialog.js";
 
 export function TransactionDialog({

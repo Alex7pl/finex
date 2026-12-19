@@ -1,26 +1,13 @@
 import { ArrowsLeftRightIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { dateTime, formatMoney } from "../dashboard-money.js";
+import {
+  stateLabel,
+  transactionAmount,
+  transferRoute,
+} from "../../movements/movements.format.js";
+import { dateTime } from "../dashboard-money.js";
 import { dashboardHref } from "../dashboard-period.js";
-
-export function transactionAmount(transaction: TransactionDto) {
-  const abs = transaction.amount.replace(/^-/, "");
-  return `${transaction.kind === "income" ? "+" : transaction.kind === "expense" ? "−" : ""}${formatMoney(abs)}`;
-}
-export function transferRoute(transaction: TransactionDto) {
-  const destinations = [
-    ...new Set(transaction.splits.map((split) => split.account.name)),
-  ];
-  return `${transaction.from_account?.name ?? "Origen sin cuenta"} → ${destinations.join(", ") || "Sin destino"}`;
-}
-export const stateLabel = (state: string) =>
-  ({
-    Completed: "Completado",
-    Pending: "Pendiente",
-    Mixed: "Parcialmente completado",
-  })[state] ?? state;
 
 export function TransactionsWidget({
   dashboard: { transactions, filters },

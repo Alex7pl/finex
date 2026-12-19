@@ -10,5 +10,6 @@ export default [
   layout("layouts/AuthLayout.tsx", [
     route("dashboard", "routes/dashboard.tsx"),
     route("accounts", "routes/accounts.tsx"),
+    route("movements", "routes/movements.tsx"),
   ]),
 ] satisfies RouteConfig;

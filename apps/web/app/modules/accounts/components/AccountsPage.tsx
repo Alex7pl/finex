@@ -222,7 +222,7 @@ export function AccountsPage({ data }: { data: AccountsData }) {
                 Últimas transferencias
               </h2>
               <Link
-                to="/dashboard#movimientos"
+                to="/movements"
                 className="text-[13px] text-petrol underline-offset-4 hover:underline"
               >
                 Ver todos los movimientos

@@ -10,12 +10,12 @@ import { Link } from "react-router";
 import { Orb, PaintTexture } from "@/components/art/Paint.js";
 import type { UserProfile } from "@finex/shared/users/users.schema.js";
 
-export type NavigationSection = "summary" | "accounts";
+export type NavigationSection = "summary" | "accounts" | "movements";
 
 const navItems = [
   { label: "Resumen", icon: SquaresFourIcon, to: "/dashboard", section: "summary" },
   { label: "Cuentas", icon: WalletIcon, to: "/accounts", section: "accounts" },
-  { label: "Movimientos", icon: ReceiptIcon, to: "/dashboard#movimientos" },
+  { label: "Movimientos", icon: ReceiptIcon, to: "/movements", section: "movements" },
   { label: "Presupuestos", icon: TargetIcon, to: "/dashboard#presupuestos" },
   { label: "Objetivos", icon: PiggyBankIcon, to: "/dashboard#objetivos" },
 ];
@@ -23,7 +23,7 @@ const navItems = [
 const mobileItems = [
   { label: "Resumen", icon: SquaresFourIcon, to: "/dashboard", section: "summary" },
   { label: "Cuentas", icon: WalletIcon, to: "/accounts", section: "accounts" },
-  { label: "Movimientos", icon: ReceiptIcon, to: "/dashboard#movimientos" },
+  { label: "Movimientos", icon: ReceiptIcon, to: "/movements", section: "movements" },
   { label: "Objetivos", icon: TargetIcon, to: "/dashboard#objetivos" },
 ];
 
