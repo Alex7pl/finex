@@ -4,7 +4,6 @@ import type {
   HistoryBalance,
 } from "@finex/shared/accounts/accounts.schema.js";
 import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
-import type { SavingsDto } from "@finex/shared/savings/savings.schema.js";
 import type {
   TransactionDto,
   TransactionList,
@@ -24,7 +23,8 @@ export interface DashboardData {
   balance: HistoryBalance;
   monthly: HistoryBalance;
   budgets: readonly BudgetDto[];
-  goals: readonly SavingsDto[];
+  /** Budgets with direction `saving`. */
+  goals: readonly BudgetDto[];
   transactions: TransactionList;
   transaction: TransactionDto | null;
   filters: DashboardFilters;

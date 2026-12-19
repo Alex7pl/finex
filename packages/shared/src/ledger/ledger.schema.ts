@@ -27,14 +27,15 @@ export type SourceWrite = {
   name: string; account_id: string; category_id: string | null; amount: string;
   is_active: boolean; capital: string | null; interests: string | null; time_limit: string | null;
 };
-export type SplitWrite = { account_id: string; amount: string; state: "Pending" | "Completed" };
+/** `budget_id` counts the line towards a spending cap or savings goal. */
+export type SplitWrite = { account_id: string; amount: string; state: "Pending" | "Completed"; budget_id?: string | null };
 export type MovementWrite = {
   type: "income" | "expense"; amount: string; description: string | null;
   category_id: string | null; splits: readonly SplitWrite[];
 };
 export type TransferWrite = {
   type: "transfer"; amount: string; description: string | null;
-  from_account_id: string; to_account_id: string;
+  from_account_id: string; splits: readonly SplitWrite[];
 };
 export type AccrualWrite = {
   amount?: string; description?: string; splits?: readonly SplitWrite[];

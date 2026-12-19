@@ -23,6 +23,7 @@ export const incomePatch = z.strictObject(common).partial().refine((x) => Object
 export const debtPatch = z.strictObject({ ...common, ...debtFields }).partial().refine((x) => Object.keys(x).length > 0, "Empty update");
 export const splitInput = z.strictObject({
   account_id: z.uuid(), amount: positiveMoney, state: z.enum(["Pending", "Completed"]).default("Completed"),
+  budget_id: z.uuid().nullable().default(null),
 });
 export const splitsInput = z.array(splitInput).min(1).max(50);
 export const movementInput = z.strictObject({
@@ -34,13 +35,20 @@ export const movementInput = z.strictObject({
     ctx.addIssue({ code: "custom", path: ["splits"], message: "Split amounts must equal movement amount" });
   }
 });
-// Transfers move money between two owned accounts; they never carry a category or a pending state.
+// Transfers leave one owned account and land on one or more others; they never carry a category or a pending state.
 export const transferInput = z.strictObject({
   type: z.literal("transfer"), amount: positiveMoney,
   description: z.string().trim().max(1000).nullable().default(null),
-  from_account_id: z.uuid(), to_account_id: z.uuid(),
-}).refine((value) => value.from_account_id !== value.to_account_id, {
-  path: ["to_account_id"], message: "Origin and destination accounts must differ",
+  from_account_id: z.uuid(),
+  splits: z.array(splitInput.omit({ state: true }).transform((s) => ({ ...s, state: "Completed" as const }))).min(1).max(50),
+}).superRefine((value, ctx) => {
+  const accounts = value.splits.map((s) => s.account_id);
+  if (accounts.includes(value.from_account_id) || new Set(accounts).size !== accounts.length) {
+    ctx.addIssue({ code: "custom", path: ["splits"], message: "Destination accounts must be distinct and differ from the origin" });
+  }
+  if (value.splits.reduce((sum, s) => sum + cents(s.amount), 0n) !== cents(value.amount)) {
+    ctx.addIssue({ code: "custom", path: ["splits"], message: "Split amounts must equal transfer amount" });
+  }
 });
 export const createMovementInput = z.discriminatedUnion("type", [movementInput, transferInput]);
 export const accrualInput = z.strictObject({

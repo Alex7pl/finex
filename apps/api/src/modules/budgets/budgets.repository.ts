@@ -4,17 +4,22 @@ import type { budgets } from "@/db/schema/budgets.js";
 export type BudgetRow = typeof budgets.$inferSelect;
 export type BudgetWrite = Pick<
   BudgetRow,
-  "name" | "monthly_limit" | "category_id" | "about_type"
+  "name" | "direction" | "limit_amount" | "period"
 >;
-export type BudgetSummary = BudgetRow & { spent: string; pending: string };
+/** `net` and `pending_net` are signed sums of linked lines: expenses negative, income and transfers positive. */
+export type BudgetSummary = BudgetRow & { net: string; pending_net: string };
+export type BudgetListFilters = {
+  month: string;
+  accountId?: string;
+  direction?: BudgetRow["direction"];
+  id?: string;
+};
 export class BudgetRepository extends Context.Tag("BudgetRepository")<
   BudgetRepository,
   {
     list: (
       user: string,
-      month: string,
-      accountId?: string,
-      id?: string,
+      filters: BudgetListFilters,
     ) => Effect.Effect<BudgetSummary[], DatabaseError>;
     create: (
       user: string,
@@ -26,10 +31,6 @@ export class BudgetRepository extends Context.Tag("BudgetRepository")<
       data: Partial<BudgetWrite>,
     ) => Effect.Effect<BudgetRow | null, DatabaseError>;
     delete: (user: string, id: string) => Effect.Effect<boolean, DatabaseError>;
-    ownsCategory: (
-      user: string,
-      id: string,
-    ) => Effect.Effect<boolean, DatabaseError>;
     ownsAccount: (
       user: string,
       id: string,

@@ -5,7 +5,6 @@ import {
   HistoryBalance,
 } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
-import { SavingsList } from "@finex/shared/savings/savings.schema.js";
 import {
   TransactionDto,
   TransactionList,
@@ -147,7 +146,6 @@ export function createDashboardApi(client: ServerHttpClient) {
             ),
         read(`/transactions?${transactionParams}`, TransactionList),
         read(`/budgets?${budgetParams}`, BudgetList),
-        read(`/savings?${scoped}`, SavingsList),
         transactionId
           ? read(`/transactions/${transactionId}`, TransactionDto)
           : Promise.resolve(null),
@@ -161,7 +159,6 @@ export function createDashboardApi(client: ServerHttpClient) {
         balance,
         transactions,
         budgets,
-        savings,
         transaction,
       ] = await Promise.all(calls);
       return {
@@ -171,8 +168,8 @@ export function createDashboardApi(client: ServerHttpClient) {
           monthly,
           balance,
           transactions,
-          budgets: budgets.items,
-          goals: savings.items,
+          budgets: budgets.items.filter((b) => b.direction === "spending"),
+          goals: budgets.items.filter((b) => b.direction === "saving"),
           transaction,
           filters,
           now: now.toISOString(),

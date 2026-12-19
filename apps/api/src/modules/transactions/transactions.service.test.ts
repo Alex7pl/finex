@@ -39,7 +39,7 @@ test("list uses authenticated ownership and detail hides missing or foreign IDs"
     list: (userId, filters) => {
       assert.equal(userId, user.id);
       calls++;
-      return Effect.succeed({ items: [], total: 0, page: filters.page, limit: filters.limit, has_more: false });
+      return Effect.succeed({ items: [], summary: { income: "0.00", expense: "0.00", net: "0.00", moved: "0.00", counts: { income: 0, expense: 0, transfer: 0 } }, total: 0, page: filters.page, limit: filters.limit, has_more: false });
     },
     setCategory: () => Effect.succeed(null),
     findById: (userId) => {
@@ -78,7 +78,7 @@ test("assign categories enforces authenticated ownership, matching kind and tran
   const transaction = { id: user.id, type: "expense" as const, kind: "expense" as "income" | "expense" | "transfer",
     description: "Lunch", amount: "12.00", category_id: null, category: null,
     created_at: category.created_at, updated_at: category.updated_at, debt_id: null, income_id: null,
-    state: "Completed" as const, is_internal_transfer: false, from_account: null, splits: [] };
+    source: null, effects: [], state: "Completed" as const, is_internal_transfer: false, from_account: null, splits: [] };
   let writes = 0, found = true;
   const transactions: typeof TransactionRepository.Service = {
     list: () => Effect.die("unused"),

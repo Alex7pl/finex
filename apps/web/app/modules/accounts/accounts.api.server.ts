@@ -109,11 +109,19 @@ export function createAccountsApi(client: ServerHttpClient) {
         headers: result.headers,
       };
     },
-    async createTransfer(request: Request, body: TransferBody) {
+    async createTransfer(
+      request: Request,
+      { to_account_id, ...body }: TransferBody,
+    ) {
+      // The API takes destination lines; this page always moves the whole amount to one account.
       const result = await client<unknown>("/transactions", {
         request,
         method: "POST",
-        body: { type: "transfer", ...body },
+        body: {
+          type: "transfer",
+          ...body,
+          splits: [{ account_id: to_account_id, amount: body.amount }],
+        },
       });
       return {
         data: decode(TransactionDto, result.data, result.headers),

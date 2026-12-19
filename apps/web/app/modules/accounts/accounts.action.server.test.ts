@@ -101,7 +101,7 @@ test("accounts BFF sends create, transfer and delete requests in the API format"
         amount: "10.00",
         description: null,
         from_account_id: accountId,
-        to_account_id: destinationId,
+        splits: [{ account_id: destinationId, amount: "10.00" }],
       },
     },
     { path: `/accounts/${accountId}`, method: "DELETE", body: undefined },

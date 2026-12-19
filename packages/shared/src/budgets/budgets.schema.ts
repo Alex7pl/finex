@@ -3,23 +3,25 @@ const PositiveMoney = Schema.String.pipe(
   Schema.pattern(/^(?:[1-9]\d{0,9}(?:\.\d{1,2})?|0\.(?:0[1-9]|[1-9]\d?))$/),
 );
 const Name = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(200));
+/** `spending` is a cap on expenses; `saving` is a goal to reach. */
+export const BudgetDirection = Schema.Literal("spending", "saving");
+export const BudgetPeriod = Schema.Literal("monthly", "quarterly", "yearly");
 export const CreateBudgetInput = Schema.Struct({
   name: Name,
-  monthly_limit: PositiveMoney,
-  category_id: Schema.optional(Schema.NullOr(Schema.UUID)),
-  about_type: Schema.optional(
-    Schema.NullOr(Schema.Literal("expense")),
-  ),
+  direction: Schema.optional(BudgetDirection),
+  limit: PositiveMoney,
+  period: Schema.optional(Schema.NullOr(BudgetPeriod)),
 });
 export const UpdateBudgetInput = Schema.partial(CreateBudgetInput);
+/** `current` is what was spent (spending) or reached (saving), from completed lines linked to the budget. */
 export const BudgetDto = Schema.Struct({
   id: Schema.UUID,
   name: Schema.NullOr(Schema.String),
-  monthly_limit: Schema.String,
-  category_id: Schema.NullOr(Schema.UUID),
-  about_type: Schema.NullOr(Schema.String),
+  direction: BudgetDirection,
+  limit: Schema.String,
+  period: Schema.NullOr(BudgetPeriod),
   month: Schema.String,
-  spent: Schema.String,
+  current: Schema.String,
   pending: Schema.String,
   remaining: Schema.String,
   exceeded: Schema.String,

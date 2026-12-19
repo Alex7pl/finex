@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { check, index, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { idColumn, moneyColumn, timestampColumns } from "../helpers.js";
-import { transactionsTypeEnum } from "./transactions.js";
-import { categories } from "./categories.js";
 import { users } from "./users.js";
 
+export const budgetDirectionEnum = pgEnum("budget_direction", ["spending", "saving"]);
+export const budgetPeriodEnum = pgEnum("budget_period", ["monthly", "quarterly", "yearly"]);
+
+/** Spending caps and savings goals. Progress comes from transactions_splits.budget_id, never stored. */
 export const budgets = pgTable(
   "budgets",
   {
@@ -16,17 +18,15 @@ export const budgets = pgTable(
 
     name: text("name"),
 
-    monthly_limit: moneyColumn("monthly_limit").notNull(),
-    about_type: transactionsTypeEnum("about_type"),
-    category_id: uuid("category_id").references(() => categories.id, {
-      onDelete: "restrict",
-      onUpdate: "cascade",
-    }),
+    direction: budgetDirectionEnum("direction").notNull().default("spending"),
+    limit_amount: moneyColumn("limit_amount").notNull(),
+    // NULL never resets: the budget counts lines of every date.
+    period: budgetPeriodEnum("period"),
 
     ...timestampColumns,
   },
   (table) => [
     index("budgets_user_id_idx").on(table.user_id),
-    check("budgets_monthly_limit_positive", sql`${table.monthly_limit} > 0`),
+    check("budgets_limit_amount_positive", sql`${table.limit_amount} > 0`),
   ],
 );

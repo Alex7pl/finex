@@ -95,14 +95,14 @@ export function GoalWidget({ dashboard: { goals } }: DashboardWidgetProps) {
               />
               <div className="flex min-w-0 flex-col gap-1">
                 <strong className="font-serif text-[32px] lining-nums tabular-nums">
-                  {formatMoney(goal.current_amount)}
+                  {formatMoney(goal.current)}
                 </strong>
                 <span className="text-xs text-ink-muted">
-                  de {formatMoney(goal.target_amount)} · {goal.progress_percent}
+                  de {formatMoney(goal.limit)} · {goal.progress_percent}
                   %
                 </span>
                 <span className="text-xs font-medium text-petrol">
-                  {goal.completed
+                  {Number(goal.remaining) === 0
                     ? "Objetivo completado"
                     : `Faltan ${formatMoney(goal.remaining)}`}
                 </span>

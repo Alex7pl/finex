@@ -1,8 +1,9 @@
 import { DatabaseService } from "@/db/db.service.js";
 import { DatabaseError } from "@/shared/errors.js";
-import type { TransactionDto, TransactionFilters, TransactionList } from "@finex/shared/transactions/transactions.schema.js";
+import type { TransactionDetail, TransactionFilters, TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { sql, type SQL } from "drizzle-orm";
 import { Effect, Layer } from "effect";
+import { ledgerEffects } from "../accounts/accounts.repository.postgres.js";
 import { TransactionRepository } from "./transactions.repository.js";
 
 // Ownership is checked for the transaction and every referenced account. Invalid
@@ -45,17 +46,44 @@ const dto = sql`jsonb_build_object(
   'description', t.description, 'amount', t.amount::text,
   'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
   'updated_at', to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-  'debt_id', t.debt_id, 'income_id', t.income_id, 'state', t.state,
+  'debt_id', t.debt_id, 'income_id', t.income_id,
+  'source', COALESCE(
+    (SELECT jsonb_build_object('kind', 'debt', 'id', d.id, 'name', d.name) FROM debts d WHERE d.id = t.debt_id AND d.user_id = t.user_id),
+    (SELECT jsonb_build_object('kind', 'income', 'id', i.id, 'name', i.name) FROM incomes i WHERE i.id = t.income_id AND i.user_id = t.user_id)),
+  'state', t.state,
   'is_internal_transfer', t.is_internal_transfer,
   'from_account', (SELECT ${accountJson(sql`a`)} FROM accounts a WHERE a.id = t."from"),
   'splits', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
-      'id', s.id, 'account', ${accountJson(sql`a`)}, 'amount', s.amount::text, 'state', s.state
+      'id', s.id, 'account', ${accountJson(sql`a`)}, 'amount', s.amount::text, 'state', s.state,
+      'budget', (SELECT jsonb_build_object('id', b.id, 'name', b.name, 'direction', b.direction)
+        FROM budgets b WHERE b.id = s.budget_id AND b.user_id = t.user_id)
     ) ORDER BY s.id)
     FROM transactions_splits s JOIN accounts a ON a.id = s.account_id
     WHERE s.transaction_id = t.id
   ), '[]'::jsonb)
 )`;
+
+const money = (value: SQL) => sql`COALESCE(${value}, 0)::numeric(14,2)::text`;
+// Balance of every affected account (origin included) right before and after the movement.
+const detail = sql`${dto} || jsonb_build_object('effects', COALESCE((
+  SELECT jsonb_agg(jsonb_build_object('account', ${accountJson(sql`a`)},
+    'before', ${money(sql`x.before`)}, 'after', ${money(sql`x.before + x.delta`)}, 'pending', ${money(sql`x.pending`)}
+  ) ORDER BY a.name, a.id)
+  FROM (
+    SELECT e.account_id,
+      COALESCE((SELECT sum(p.amount) FROM effects p WHERE p.account_id = e.account_id AND p.state = 'Completed'
+        AND (p.period, p.transaction_id) < (t.created_at, t.id)), 0) AS before,
+      COALESCE(sum(e.amount) FILTER (WHERE e.state = 'Completed'), 0) AS delta,
+      COALESCE(sum(abs(e.amount)) FILTER (WHERE e.state = 'Pending'), 0) AS pending
+    FROM effects e WHERE e.transaction_id = t.id GROUP BY e.account_id
+  ) x JOIN accounts a ON a.id = x.account_id
+), '[]'::jsonb))`;
+const readDetail = (userId: string, id: string) => sql`
+  WITH visible AS (${visibleTransactions(userId)}), effects AS (${ledgerEffects})
+  SELECT ${detail} AS dto FROM visible t WHERE t.id = ${id}::uuid`;
+// Case- and accent-insensitive match; the pattern is already escaped for LIKE.
+const matches = (column: SQL, pattern: string) => sql`unaccent(${column}) ILIKE unaccent(${pattern}) ESCAPE '\\'`;
 
 function conditions(filters: TransactionFilters) {
   const parts: SQL[] = [sql`true`];
@@ -73,10 +101,20 @@ function conditions(filters: TransactionFilters) {
     : sql`EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id AND c.user_id = t.user_id)`);
   if (filters.types.length) parts.push(sql`t.type IN (${sql.join(filters.types.map((type) => sql`${type}`), sql`, `)})`);
   if (filters.kind) parts.push(sql`t.kind = ${filters.kind}`);
-  if (filters.state) parts.push(sql`t.state = ${filters.state}`);
+  if (filters.states.length) parts.push(sql`t.state IN (${sql.join(filters.states.map((state) => sql`${state}`), sql`, `)})`);
+  if (filters.budgetId) parts.push(sql`EXISTS (SELECT 1 FROM transactions_splits s JOIN budgets b ON b.id = s.budget_id
+    WHERE s.transaction_id = t.id AND b.id = ${filters.budgetId}::uuid AND b.user_id = t.user_id)`);
   if (filters.search) {
     const pattern = `%${filters.search.replace(/[\\%_]/g, "\\$&")}%`;
-    parts.push(sql`t.description ILIKE ${pattern} ESCAPE '\\'`);
+    // The concept or the name of anything the movement touches: accounts, category, budgets and source.
+    parts.push(sql`(${matches(sql`t.description`, pattern)}
+      OR EXISTS (SELECT 1 FROM accounts a WHERE ${matches(sql`a.name`, pattern)} AND (a.id = t."from"
+        OR a.id IN (SELECT s.account_id FROM transactions_splits s WHERE s.transaction_id = t.id)))
+      OR EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id AND c.user_id = t.user_id AND ${matches(sql`c.name`, pattern)})
+      OR EXISTS (SELECT 1 FROM transactions_splits s JOIN budgets b ON b.id = s.budget_id
+        WHERE s.transaction_id = t.id AND b.user_id = t.user_id AND ${matches(sql`b.name`, pattern)})
+      OR EXISTS (SELECT 1 FROM debts d WHERE d.id = t.debt_id AND d.user_id = t.user_id AND ${matches(sql`d.name`, pattern)})
+      OR EXISTS (SELECT 1 FROM incomes i WHERE i.id = t.income_id AND i.user_id = t.user_id AND ${matches(sql`i.name`, pattern)}))`);
   }
   if (filters.dateFrom) parts.push(sql`t.created_at >= ${new Date(filters.dateFrom).toISOString()}::timestamptz`);
   if (filters.dateTo) {
@@ -103,19 +141,43 @@ export const TransactionRepositoryPostgresLayer = Layer.effect(
           const direction = filters.sortOrder === "asc" ? sql`ASC` : sql`DESC`;
           const order = sql`${column} ${direction} NULLS LAST, t.id ${direction}`;
           // Count and page share one statement/snapshot, including empty pages.
-          const rows = await db.execute<{ items: TransactionDto[]; total: number }>(sql`
+          // The running balance covers the accounts in the account filter (all without one). It is taken over
+          // every visible movement in date order, so no other filter and no sort order can change it.
+          const scope = filters.accountIds.length
+            ? sql`AND e.account_id IN (${sql.join(filters.accountIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``;
+          const rows = await db.execute<Pick<TransactionList, "items" | "summary" | "total">>(sql`
             WITH visible AS (${visibleTransactions(userId)}),
+            effects AS (${ledgerEffects}),
+            running AS (
+              SELECT t.id, sum(d.delta) OVER (ORDER BY t.created_at, t.id) AS balance_after
+              FROM visible t LEFT JOIN (
+                SELECT e.transaction_id, sum(e.amount) AS delta FROM effects e
+                WHERE e.state = 'Completed' ${scope} GROUP BY e.transaction_id
+              ) d ON d.transaction_id = t.id
+            ),
             filtered AS (SELECT * FROM visible t WHERE ${conditions(filters)}),
             page AS (
-              SELECT ${dto} AS dto, row_number() OVER (ORDER BY ${order}) AS position
+              SELECT ${dto} || jsonb_build_object('balance_after',
+                  ${money(sql`(SELECT r.balance_after FROM running r WHERE r.id = t.id)`)}) AS dto,
+                row_number() OVER (ORDER BY ${order}) AS position
               FROM filtered t ORDER BY ${order}
               LIMIT ${filters.limit} OFFSET ${(filters.page - 1) * filters.limit}
             )
             SELECT COALESCE((SELECT jsonb_agg(dto ORDER BY position) FROM page), '[]'::jsonb) AS items,
-              (SELECT count(*)::integer FROM filtered) AS total
+              (SELECT count(*)::integer FROM filtered) AS total,
+              (SELECT jsonb_build_object(
+                'income', ${money(sql`sum(abs(amount)) FILTER (WHERE kind = 'income')`)},
+                'expense', ${money(sql`sum(abs(amount)) FILTER (WHERE kind = 'expense')`)},
+                'net', ${money(sql`sum(CASE kind WHEN 'income' THEN abs(amount) WHEN 'expense' THEN -abs(amount) END)`)},
+                'moved', ${money(sql`sum(abs(amount)) FILTER (WHERE kind = 'transfer')`)},
+                'counts', jsonb_build_object(
+                  'income', count(*) FILTER (WHERE kind = 'income'),
+                  'expense', count(*) FILTER (WHERE kind = 'expense'),
+                  'transfer', count(*) FILTER (WHERE kind = 'transfer'))
+              ) FROM filtered) AS summary
           `);
-          const { items, total } = rows[0]!;
-          return { items, total, page: filters.page, limit: filters.limit,
+          const { items, summary, total } = rows[0]!;
+          return { items, summary, total, page: filters.page, limit: filters.limit,
             has_more: filters.page * filters.limit < total } satisfies TransactionList;
         },
         catch: (cause) => new DatabaseError({ message: "Failed to list transactions", cause }),
@@ -134,19 +196,14 @@ export const TransactionRepositoryPostgresLayer = Layer.effect(
               )) RETURNING t.id
           `);
           if (!rows.length) return null;
-          const result = await tx.execute<{ dto: TransactionDto }>(sql`
-            WITH visible AS (${visibleTransactions(userId)}) SELECT ${dto} AS dto FROM visible t WHERE t.id = ${id}::uuid
-          `);
+          const result = await tx.execute<{ dto: TransactionDetail }>(readDetail(userId, id));
           return result[0]?.dto ?? null;
         }),
         catch: (cause) => new DatabaseError({ message: "Failed to set transaction category", cause }),
       }),
       findById: (userId: string, id: string) => Effect.tryPromise({
         try: async () => {
-          const rows = await db.execute<{ dto: TransactionDto }>(sql`
-            WITH visible AS (${visibleTransactions(userId)})
-            SELECT ${dto} AS dto FROM visible t WHERE t.id = ${id}::uuid
-          `);
+          const rows = await db.execute<{ dto: TransactionDetail }>(readDetail(userId, id));
           return rows[0]?.dto ?? null;
         },
         catch: (cause) => new DatabaseError({ message: "Failed to read transaction", cause }),

@@ -15,13 +15,28 @@ usuario se oculta por completo.
   "total": 0,
   "page": 1,
   "limit": 25,
-  "has_more": false
+  "has_more": false,
+  "summary": {
+    "income": "0.00",
+    "expense": "0.00",
+    "net": "0.00",
+    "moved": "0.00",
+    "counts": { "income": 0, "expense": 0, "transfer": 0 }
+  }
 }
 ```
 
+`summary` se calcula sobre todos los movimientos que cumplen los filtros, no solo
+sobre la página: ingresos, gastos, neto e importe movido en transferencias.
+
+Cada elemento añade `balance_after`: el saldo completado tras ese movimiento,
+sumando en orden cronológico (`created_at`, `id`) todos los movimientos visibles.
+Si hay filtro `accountId` es el saldo de esas cuentas; si no, el de todas. No
+depende del resto de filtros ni de la ordenación.
+
 `total` cuenta movimientos completos después de aplicar los filtros y antes de
 paginar. Una página sin resultados mantiene ese total. Todos los filtros se
-combinan con AND; dentro de `accountId`, `categoryId` o `type` se usa OR.
+combinan con AND; dentro de `accountId`, `categoryId`, `type` o `state` se usa OR.
 
 | Parámetro | Valores / significado |
 | --- | --- |
@@ -30,10 +45,11 @@ combinan con AND; dentro de `accountId`, `categoryId` o `type` se usa OR.
 | `uncategorized` | `true` para movimientos sin categoría; `false` para movimientos con categoría. No admite `true` junto con `categoryId`. |
 | `dateFrom` | Fecha `YYYY-MM-DD` o instante ISO con zona horaria, límite inclusivo. |
 | `dateTo` | Fecha completa inclusiva (hasta el comienzo del día siguiente) o instante ISO inclusivo. |
-| `search` | Texto contenido en la descripción, sin distinguir mayúsculas; `%`, `_` y `\` se buscan literalmente. Máximo 200 caracteres. |
+| `search` | Texto contenido en la descripción o en el nombre de sus cuentas, categoría, presupuestos u origen (deuda/ingreso), sin distinguir mayúsculas ni acentos; `%`, `_` y `\` se buscan literalmente. Máximo 200 caracteres. |
 | `type` | `income`, `expense`, `transfer`; admite varios. |
 | `kind` | `income`, `expense`, `transfer`. |
-| `state` | `Completed`, `Pending`, `Mixed`. Estado global de todas las partes. |
+| `state` | `Completed`, `Pending`, `Mixed`; admite varios. Estado global de todas las partes. |
+| `budgetId` | UUID de presupuesto u objetivo; movimientos con alguna línea vinculada. |
 | `minAmount`, `maxAmount` | Límites inclusivos sobre el valor absoluto del importe total; decimal sin signo, hasta 2 decimales. |
 | `debtId` / `incomeId` | UUID del origen para consultar sus movimientos e historial. |
 | `internalTransfer` | `true` o `false`; filtra transferencias internas identificadas. |
@@ -62,7 +78,7 @@ de límites devuelven `400 ValidationError`.
 
 `GET /transactions/:transactionId`
 
-El detalle devuelve el mismo DTO que cada elemento del listado:
+El detalle devuelve el DTO del listado sin `balance_after` y con `effects`:
 
 ```json
 {
@@ -92,10 +108,23 @@ El detalle devuelve el mismo DTO que cada elemento del listado:
       "color": "#ffffff"
     },
     "amount": "100.10",
-    "state": "Completed"
+    "state": "Completed",
+    "budget": { "id": "00000000-0000-4000-8000-000000000040", "name": "Colchón", "direction": "saving" }
+  }],
+  "source": null,
+  "effects": [{
+    "account": { "id": "00000000-0000-4000-8000-000000000010", "name": "Principal", "color": null },
+    "before": "500.00",
+    "after": "399.90",
+    "pending": "0.00"
   }]
 }
 ```
+
+`effects` da, por cada cuenta afectada, el saldo completado antes y después del
+movimiento y lo que queda pendiente de aplicar. `source` es `{ kind, id, name }`
+cuando el movimiento procede de una deuda o ingreso, o null. Cada split lleva
+`budget` (`{ id, name, direction }`) o null.
 
 Una transacción representa un movimiento, aunque tenga varias partes. Una
 transferencia interna se identifica por `type=transfer`, un origen propio y uno
@@ -185,14 +214,24 @@ Una transferencia entre cuentas propias usa el mismo endpoint con otro cuerpo:
   "description": "Aportación a ahorros",
   "amount": "350.00",
   "from_account_id": "<uuid-cuenta-principal>",
-  "to_account_id": "<uuid-ahorro>"
+  "splits": [
+    { "account_id": "<uuid-ahorro>", "amount": "300.00", "budget_id": "<uuid-objetivo>" },
+    { "account_id": "<uuid-inversion>", "amount": "50.00" }
+  ]
 }
 ```
 
-Origen y destino deben ser cuentas distintas del usuario autenticado y el importe debe ser positivo.
-No admite `category_id`, `splits` ni `state`: se crea siempre completada, con `from` como origen y un
-único split `Completed` al destino, por lo que la respuesta tiene `is_internal_transfer: true`.
-Cualquier cuenta ajena o inexistente devuelve `400 ValidationError` sin escribir nada.
+Hay un origen y uno o más destinos: cuentas propias, distintas entre sí y del origen, con importes
+positivos que suman exactamente `amount`. No admite `category_id` ni `state`: se crea siempre completada,
+por lo que la respuesta tiene `is_internal_transfer: true`. Cualquier cuenta ajena o inexistente devuelve
+`400 ValidationError` sin escribir nada.
+
+### Presupuestos y objetivos por línea
+
+Cada split admite `budget_id` opcional (null por defecto) de un presupuesto propio. Las líneas de gasto
+aceptan cualquiera; las de ingreso y los destinos de una transferencia solo objetivos (`direction: saving`).
+Otro caso devuelve `400 ValidationError`. Borrar el presupuesto deja la línea sin vínculo. Las categorías
+ya no influyen en los presupuestos. Ver [presupuestos](budgets-api.md).
 
 ## Pagar, cobrar o repartir un movimiento
 

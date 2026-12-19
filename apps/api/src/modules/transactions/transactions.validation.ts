@@ -17,7 +17,8 @@ const querySchema = z.strictObject({
   uncategorized: boolean.optional(),
   type: list(z.enum(TransactionType.literals)),
   kind: z.enum(TransactionKind.literals).optional(),
-  state: z.enum(TransactionState.literals).optional(),
+  state: list(z.enum(TransactionState.literals)),
+  budgetId: z.uuid().optional(),
   search: z.string().trim().min(1).max(200).optional(),
   dateFrom: date.optional(),
   dateTo: date.optional(),
@@ -51,8 +52,8 @@ export function parseTransactionFilters(raw: unknown) {
     message: "Invalid transaction filters",
     issues: parsed.error.issues.map((issue) => ({ path: issue.path.map(String), message: issue.message })),
   }));
-  const { accountId, categoryId, type, ...rest } = parsed.data;
-  return Effect.succeed({ ...rest, accountIds: accountId, categoryIds: categoryId, types: type } satisfies TransactionFilters);
+  const { accountId, categoryId, type, state, ...rest } = parsed.data;
+  return Effect.succeed({ ...rest, accountIds: accountId, categoryIds: categoryId, types: type, states: state } satisfies TransactionFilters);
 }
 
 export function parseTransactionId(raw: unknown) {

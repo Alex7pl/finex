@@ -20,7 +20,7 @@ const request = (query = "") =>
     headers: { cookie: "accessToken=old; refreshToken=refresh" },
   });
 function apiClient(
-  overrides: { invalidBudgets?: boolean; failSavings?: boolean } = {},
+  overrides: { invalidBudgets?: boolean; failBudgets?: boolean } = {},
 ) {
   const paths: string[] = [];
   const cookies: string[] = [];
@@ -40,12 +40,8 @@ function apiClient(
       value = dashboardFixture.transactions;
     else if (url.pathname === `/transactions/${transactionId}`)
       value = dashboardFixture.transactions.items[0];
-    else if (url.pathname === "/budgets")
-      value = overrides.invalidBudgets
-        ? { items: [{ fake: true }] }
-        : { items: dashboardFixture.budgets, month: "2026-10" };
-    else if (url.pathname === "/savings") {
-      if (overrides.failSavings)
+    else if (url.pathname === "/budgets") {
+      if (overrides.failBudgets)
         throw new ApiError(
           503,
           "DatabaseError",
@@ -54,7 +50,12 @@ function apiClient(
             "set-cookie": "refreshToken=rotated; Path=/; HttpOnly",
           }),
         );
-      value = { items: dashboardFixture.goals };
+      value = overrides.invalidBudgets
+        ? { items: [{ fake: true }] }
+        : {
+            items: [...dashboardFixture.budgets, ...dashboardFixture.goals],
+            month: "2026-10",
+          };
     } else throw new Error(path);
     return { data: value, headers };
   }) as ServerHttpClient;
@@ -126,7 +127,7 @@ test("year and week controls request genuine history instead of swapping static 
   }
 });
 test("widget failure preserves refreshed cookies and malformed DTOs fail instead of displaying mock/zero data", async () => {
-  for (const options of [{ invalidBudgets: true }, { failSavings: true }]) {
+  for (const options of [{ invalidBudgets: true }, { failBudgets: true }]) {
     const mock = apiClient(options);
     await assert.rejects(
       createDashboardApi(mock.client)(request(), now),
@@ -138,7 +139,7 @@ test("widget failure preserves refreshed cookies and malformed DTOs fail instead
             .getSetCookie()
             .some((cookie) => cookie.startsWith("accessToken=renewed")),
         );
-        if (options.failSavings)
+        if (options.failBudgets)
           assert.ok(
             error.headers
               .getSetCookie()

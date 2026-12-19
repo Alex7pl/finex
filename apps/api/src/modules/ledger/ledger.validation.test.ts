@@ -5,20 +5,28 @@ const account = "00000000-0000-4000-8000-000000000001";
 test("movement writes require exact positive allocations and reject source forgery and removed types", () => {
   const base = { type: "income", amount: "0.30", splits: [{ account_id: account, amount: "0.10" }, { account_id: account, amount: "0.20" }] };
   assert.equal(movementInput.safeParse(base).success, true);
+  assert.equal(movementInput.parse(base).splits[0]!.budget_id, null);
+  assert.equal(movementInput.parse({ ...base, splits: [{ account_id: account, amount: "0.30", budget_id: account }] }).splits[0]!.budget_id, account);
+  assert.equal(movementInput.safeParse({ ...base, splits: [{ account_id: account, amount: "0.30", budget_id: "nope" }] }).success, false);
   for (const change of [ { amount: "0.31" }, { amount: "-0.30" }, { amount: "0" }, { type: "Fixed_income" },
     { type: "Variable_expense" }, { type: "transfer" }, { debt_id: account }, { income_id: account },
     { splits: [] }, { splits: [{ account_id: account, amount: "0.30", state: "Unknown" }] } ]) {
     assert.equal(movementInput.safeParse({ ...base, ...change }).success, false);
   }
 });
-test("transfers require distinct accounts, a positive amount and no category, splits or state", () => {
-  const other = "00000000-0000-4000-8000-000000000002";
-  const base = { type: "transfer", amount: "25.50", from_account_id: account, to_account_id: other };
-  assert.deepEqual(createMovementInput.parse(base), { ...base, description: null });
+test("transfers require one origin, distinct destinations adding up to the amount, and no category or state", () => {
+  const other = "00000000-0000-4000-8000-000000000002", third = "00000000-0000-4000-8000-000000000003";
+  const base = { type: "transfer", amount: "25.50", from_account_id: account, splits: [{ account_id: other, amount: "25.50" }] };
+  assert.deepEqual(createMovementInput.parse(base), { ...base, description: null,
+    splits: [{ account_id: other, amount: "25.50", budget_id: null, state: "Completed" }] });
+  assert.equal(transferInput.safeParse({ ...base, splits: [{ account_id: other, amount: "20", budget_id: third }, { account_id: third, amount: "5.50" }] }).success, true);
   assert.equal(createMovementInput.parse({ type: "expense", amount: "1", splits: [{ account_id: account, amount: "1" }] }).type, "expense");
-  for (const change of [ { to_account_id: account }, { amount: "0" }, { amount: "-1" }, { amount: "1.001" },
+  for (const change of [ { splits: [{ account_id: account, amount: "25.50" }] }, { amount: "0" }, { amount: "-1" }, { amount: "1.001" },
     { category_id: null }, { category_id: account }, { splits: [] }, { state: "Pending" }, { from: account },
-    { from_account_id: "not-a-uuid" }, { to_account_id: undefined } ]) {
+    { from_account_id: "not-a-uuid" }, { to_account_id: other }, { splits: undefined },
+    { splits: [{ account_id: other, amount: "25.50", state: "Pending" }] },
+    { splits: [{ account_id: other, amount: "20" }, { account_id: other, amount: "5.50" }] },
+    { splits: [{ account_id: other, amount: "20" }, { account_id: third, amount: "5" }] } ]) {
     assert.equal(transferInput.safeParse({ ...base, ...change }).success, false);
     assert.equal(createMovementInput.safeParse({ ...base, ...change }).success, false);
   }

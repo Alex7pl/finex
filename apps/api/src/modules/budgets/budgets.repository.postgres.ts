@@ -2,7 +2,6 @@ import { Effect, Layer } from "effect";
 import { and, eq, sql } from "drizzle-orm";
 import { DatabaseService } from "@/db/db.service.js";
 import { budgets } from "@/db/schema/budgets.js";
-import { categories } from "@/db/schema/categories.js";
 import { accounts } from "@/db/schema/accounts.js";
 import { DatabaseError } from "@/shared/errors.js";
 import { BudgetRepository, type BudgetSummary } from "./budgets.repository.js";
@@ -20,25 +19,28 @@ export const BudgetRepositoryPostgresLayer = Layer.effect(
           }),
       });
     return BudgetRepository.of({
-      list: (user, month, accountId, id) =>
+      list: (user, { month, accountId, direction, id }) =>
         run(async () => {
+          // The window is the calendar period (Europe/Madrid) containing `month`; no period means every date.
+          const unit = sql`CASE b.period WHEN 'monthly' THEN 'month' WHEN 'quarterly' THEN 'quarter' ELSE 'year' END`;
+          const start = sql`date_trunc(${unit}, ${month + "-01"}::date::timestamp)`;
+          const length = sql`CASE b.period WHEN 'monthly' THEN interval '1 month' WHEN 'quarterly' THEN interval '3 months' ELSE interval '1 year' END`;
           const rows = await db.execute<BudgetSummary>(sql`SELECT b.*,
-    COALESCE(SUM(abs(s.amount)) FILTER (WHERE s.state = 'Completed'), 0)::text AS spent,
-    COALESCE(SUM(abs(s.amount)) FILTER (WHERE s.state = 'Pending'), 0)::text AS pending
+    COALESCE(SUM(v.amount) FILTER (WHERE v.state = 'Completed'), 0)::text AS net,
+    COALESCE(SUM(v.amount) FILTER (WHERE v.state = 'Pending'), 0)::text AS pending_net
     FROM budgets b
-    LEFT JOIN transactions t ON t.user_id = b.user_id AND t.type = 'expense'
-     AND (b.about_type IS NULL OR t.type = b.about_type)
-     AND (b.category_id IS NULL OR (t.category_id = b.category_id AND EXISTS (
-      SELECT 1 FROM categories c WHERE c.id = b.category_id AND c.user_id = b.user_id AND c.kind = 'expense'
-     )))
-     AND (t."from" IS NULL OR EXISTS (SELECT 1 FROM accounts a WHERE a.id = t."from" AND a.user_id = b.user_id))
-     AND NOT EXISTS (SELECT 1 FROM transactions_splits s2 JOIN accounts a2 ON a2.id = s2.account_id
-      WHERE s2.transaction_id = t.id AND a2.user_id <> b.user_id)
-     AND t.created_at >= (${month + "-01"}::date::timestamp AT TIME ZONE 'Europe/Madrid')
-     AND t.created_at < ((${month + "-01"}::date + interval '1 month')::timestamp AT TIME ZONE 'Europe/Madrid')
-    LEFT JOIN transactions_splits s ON s.transaction_id = t.id
-     AND s.account_id IN (SELECT id FROM accounts WHERE user_id = ${user} ${accountId ? sql`AND id = ${accountId}` : sql``})
+    LEFT JOIN LATERAL (
+     SELECT CASE WHEN t.type = 'expense' THEN -abs(s.amount) ELSE abs(s.amount) END AS amount, s.state
+     FROM transactions_splits s
+     JOIN transactions t ON t.id = s.transaction_id AND t.user_id = b.user_id
+     JOIN accounts a ON a.id = s.account_id AND a.user_id = b.user_id
+     WHERE s.budget_id = b.id ${accountId ? sql`AND a.id = ${accountId}` : sql``}
+      AND (b.period IS NULL OR (
+       t.created_at >= (${start} AT TIME ZONE 'Europe/Madrid')
+       AND t.created_at < ((${start} + ${length}) AT TIME ZONE 'Europe/Madrid')))
+    ) v ON true
     WHERE b.user_id = ${user} ${id ? sql`AND b.id = ${id}` : sql``}
+     ${direction ? sql`AND b.direction = ${direction}` : sql``}
     GROUP BY b.id ORDER BY b.created_at DESC, b.id DESC`);
           return [...rows].map((r) => ({
             ...r,
@@ -75,22 +77,6 @@ export const BudgetRepositoryPostgresLayer = Layer.effect(
                 .delete(budgets)
                 .where(and(eq(budgets.id, id), eq(budgets.user_id, user)))
                 .returning({ id: budgets.id })
-            ).length > 0,
-        ),
-      ownsCategory: (user, id) =>
-        run(
-          async () =>
-            (
-              await db
-                .select({ id: categories.id })
-                .from(categories)
-                .where(
-                  and(
-                    eq(categories.id, id),
-                    eq(categories.user_id, user),
-                    eq(categories.kind, "expense"),
-                  ),
-                )
             ).length > 0,
         ),
       ownsAccount: (user, id) =>

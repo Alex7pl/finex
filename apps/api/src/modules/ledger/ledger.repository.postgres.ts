@@ -23,7 +23,7 @@ async function lockSource(tx: Tx, user: string, kind: SourceKind, id: string) {
   if (!rows[0]) throw new SourceNotFound({ id });
   return { ...rows[0], time_limit: rows[0].time_limit ? new Date(rows[0].time_limit).toISOString() : null };
 }
-async function validateReferences(tx: Tx, user: string, type: "income" | "expense", category: string | null, accounts: readonly string[]) {
+async function validateReferences(tx: Tx, user: string, type: "income" | "expense" | "transfer", category: string | null, accounts: readonly string[], budgets: readonly (string | null | undefined)[] = []) {
   // Locks keep ownership/category checks valid until the write commits.
   for (const id of [...new Set(accounts)].sort()) {
     const rows = await tx.execute(sql`SELECT id FROM accounts WHERE id = ${id}::uuid AND user_id = ${user}::uuid FOR SHARE`);
@@ -34,6 +34,13 @@ async function validateReferences(tx: Tx, user: string, type: "income" | "expens
       WHERE id = ${category}::uuid AND user_id = ${user}::uuid AND kind = ${type} FOR SHARE`);
     if (!rows.length) throw invalid("Expected an owned category matching the movement type");
   }
+  // Money coming in can only count towards a goal; a spending cap takes expenses.
+  for (const id of [...new Set(budgets)].sort()) {
+    if (!id) continue;
+    const rows = await tx.execute(sql`SELECT id FROM budgets WHERE id = ${id}::uuid AND user_id = ${user}::uuid
+      ${type === "expense" ? sql`` : sql`AND direction = 'saving'`} FOR SHARE`);
+    if (!rows.length) throw invalid("Expected an owned budget that accepts this movement type");
+  }
 }
 function validateSplits(amount: string, splits: readonly SplitWrite[]) {
   if (!splits.length || splits.some((s) => cents(s.amount) <= 0n) ||
@@ -42,13 +49,13 @@ function validateSplits(amount: string, splits: readonly SplitWrite[]) {
   }
 }
 async function insertSplits(tx: Tx, id: string, splits: readonly SplitWrite[]) {
-  const values = splits.map((s) => sql`(${randomUUID()}::uuid, ${id}::uuid, ${s.account_id}::uuid, ${s.amount}::numeric, ${s.state})`);
-  await tx.execute(sql`INSERT INTO transactions_splits (id, transaction_id, account_id, amount, state)
+  const values = splits.map((s) => sql`(${randomUUID()}::uuid, ${id}::uuid, ${s.account_id}::uuid, ${s.amount}::numeric, ${s.state}, ${s.budget_id ?? null}::uuid)`);
+  await tx.execute(sql`INSERT INTO transactions_splits (id, transaction_id, account_id, amount, state, budget_id)
     VALUES ${sql.join(values, sql`, `)}`);
 }
 async function insertMovement(tx: Tx, user: string, data: MovementWrite, source?: { kind: SourceKind; id: string }) {
   validateSplits(data.amount, data.splits);
-  await validateReferences(tx, user, data.type, data.category_id, data.splits.map((s) => s.account_id));
+  await validateReferences(tx, user, data.type, data.category_id, data.splits.map((s) => s.account_id), data.splits.map((s) => s.budget_id));
   const id = randomUUID();
   await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, debt_id, income_id)
     VALUES (${id}::uuid, ${user}::uuid, ${data.type}, ${data.description}, ${data.amount}::numeric, ${data.category_id}::uuid,
@@ -57,14 +64,16 @@ async function insertMovement(tx: Tx, user: string, data: MovementWrite, source?
   return id;
 }
 async function insertTransfer(tx: Tx, user: string, data: TransferWrite) {
-  if (data.from_account_id === data.to_account_id || cents(data.amount) <= 0n) {
-    throw invalid("Transfers require distinct accounts and a positive amount");
+  const accounts = data.splits.map((s) => s.account_id);
+  if (accounts.includes(data.from_account_id) || new Set(accounts).size !== accounts.length) {
+    throw invalid("Transfers require distinct destination accounts that differ from the origin");
   }
-  await validateReferences(tx, user, "expense", null, [data.from_account_id, data.to_account_id]);
+  validateSplits(data.amount, data.splits);
+  await validateReferences(tx, user, "transfer", null, [data.from_account_id, ...accounts], data.splits.map((s) => s.budget_id));
   const id = randomUUID();
   await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, "from")
     VALUES (${id}::uuid, ${user}::uuid, 'transfer', ${data.description}, ${data.amount}::numeric, NULL, ${data.from_account_id}::uuid)`);
-  await insertSplits(tx, id, [{ account_id: data.to_account_id, amount: data.amount, state: "Completed" }]);
+  await insertSplits(tx, id, data.splits.map((s) => ({ ...s, state: "Completed" })));
   return id;
 }
 async function accrued(tx: Tx, user: string, kind: SourceKind, id: string) {
@@ -186,7 +195,7 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
       const foreign = await tx.execute(sql`SELECT s.id FROM transactions_splits s JOIN accounts a ON a.id = s.account_id
         WHERE s.transaction_id = ${id}::uuid AND a.user_id <> ${user}::uuid`);
       if (foreign.length) throw new TransactionNotFound({ id });
-      await validateReferences(tx, user, movement.type, movement.category_id, splits.map((s) => s.account_id));
+      await validateReferences(tx, user, movement.type, movement.category_id, splits.map((s) => s.account_id), splits.map((s) => s.budget_id));
       await tx.execute(sql`DELETE FROM transactions_splits WHERE transaction_id = ${id}::uuid`);
       await insertSplits(tx, id, splits);
       await tx.execute(sql`UPDATE transactions SET updated_at = now() WHERE id = ${id}::uuid`);

@@ -5,16 +5,12 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { DatabaseService } from "@/db/db.service.js";
 import { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
-import { SavingsDto } from "@finex/shared/savings/savings.schema.js";
 import { BudgetRepository } from "./budgets.repository.js";
 import { BudgetRepositoryPostgresLayer } from "./budgets.repository.postgres.js";
 import { budgetDto } from "./budgets.service.js";
-import { SavingsRepository } from "../savings/savings.repository.js";
-import { SavingsRepositoryPostgresLayer } from "../savings/savings.repository.postgres.js";
-import { savingsDto } from "../savings/savings.service.js";
 
 test(
-  "Postgres budgets aggregate split amounts once, scope ownership/month/category, and savings mutate atomically",
+  "Postgres budgets compute progress from linked lines, by period and direction",
   { skip: !process.env.TRANSACTIONS_TEST_DATABASE_URL },
   async (t) => {
     const client = postgres(process.env.TRANSACTIONS_TEST_DATABASE_URL!, {
@@ -26,266 +22,136 @@ test(
       other = id(2),
       a = id(10),
       b = id(11),
-      foreign = id(12),
-      category = id(20),
-      otherCategory = id(21);
+      foreign = id(12);
     try {
       await client.unsafe(`
    CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid);
-   CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, kind text);
    CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, category_id uuid, "from" uuid, created_at timestamptz);
-   CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid, amount numeric(12,2), state text);
-   CREATE TEMP TABLE budgets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, name text, monthly_limit numeric(12,2), about_type text, category_id uuid, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
-   CREATE TEMP TABLE savings (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, account_id uuid, name text, current_amount numeric(12,2) CHECK (current_amount >= 0), target_amount numeric(12,2), created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+   CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid, amount numeric(12,2), state text, budget_id uuid);
+   CREATE TEMP TABLE budgets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, name text, direction text DEFAULT 'spending', limit_amount numeric(12,2), period text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
   `);
       await client`INSERT INTO accounts VALUES (${a}, ${user}), (${b}, ${user}), (${foreign}, ${other})`;
-      await client`INSERT INTO categories VALUES (${category}, ${user}, 'expense'), (${otherCategory}, ${other}, 'expense'), (${id(22)}, ${user}, 'income')`;
-      const seed = async (
-        n: number,
-        type: string,
-        cat: string | null,
-        date: string,
-        owner = user,
-        from: string | null = null,
-      ) => {
-        await client`INSERT INTO transactions VALUES (${id(n)}, ${owner}, ${type}, ${cat}, ${from}, ${date})`;
-      };
-      await seed(30, "expense", category, "2026-10-19T12:00:00Z");
-      await seed(31, "expense", category, "2026-10-19T12:00:00Z");
-      await seed(32, "transfer", category, "2026-10-19T12:00:00Z");
-      await seed(33, "income", category, "2026-10-19T12:00:00Z");
-      await seed(34, "expense", category, "2026-10-31T23:00:00Z"); // November in Madrid
-      await seed(35, "expense", category, "2026-09-30T22:00:00Z"); // October in Madrid
-      await seed(
-        36,
-        "expense",
-        otherCategory,
-        "2026-10-19T12:00:00Z",
-        other,
-      );
-      await seed(37, "expense", category, "2026-10-19T12:00:00Z"); // malformed cross-user split
-      await seed(
-        38,
-        "expense",
-        category,
-        "2026-10-19T12:00:00Z",
-        user,
-        foreign,
-      );
-      await seed(39, "expense", null, "2026-10-19T12:00:00Z");
-      await client`INSERT INTO transactions_splits VALUES
-   (${id(100)}, ${id(30)}, ${a}, 0.10, 'Completed'), (${id(101)}, ${id(30)}, ${b}, 0.20, 'Completed'),
-   (${id(102)}, ${id(30)}, ${a}, 0.05, 'Pending'), (${id(103)}, ${id(31)}, ${a}, 1.00, 'Completed'),
-   (${id(104)}, ${id(32)}, ${a}, 100, 'Completed'), (${id(105)}, ${id(33)}, ${a}, 100, 'Completed'),
-   (${id(106)}, ${id(34)}, ${a}, 100, 'Completed'), (${id(107)}, ${id(35)}, ${a}, 0.01, 'Completed'),
-   (${id(108)}, ${id(36)}, ${foreign}, 100, 'Completed'), (${id(109)}, ${id(37)}, ${a}, 100, 'Completed'),
-   (${id(110)}, ${id(37)}, ${foreign}, 100, 'Completed'), (${id(111)}, ${id(38)}, ${a}, 100, 'Completed'),
-   (${id(112)}, ${id(39)}, ${a}, 2, 'Completed')`;
-      const runBudget = <A, E>(effect: Effect.Effect<A, E, BudgetRepository>) =>
+      const run = <A, E>(effect: Effect.Effect<A, E, BudgetRepository>) =>
         Effect.runPromise(
           effect.pipe(
             Effect.provide(BudgetRepositoryPostgresLayer),
             Effect.provideService(DatabaseService, drizzle(client)),
           ),
         );
-      const budgetRepo = await runBudget(BudgetRepository);
-      const scoped = await Effect.runPromise(
-        budgetRepo.create(user, {
-          name: "Food",
-          monthly_limit: "1",
-          category_id: category,
-          about_type: null,
-        }),
-      );
-      const global = await Effect.runPromise(
-        budgetRepo.create(user, {
-          name: "All",
-          monthly_limit: "10",
-          category_id: null,
-          about_type: null,
-        }),
-      );
-      await t.test(
-        "category and global budgets count completed allocations once, pending separately and exclude transfers/income/foreign data",
-        async () => {
-          const result = (
-            await Effect.runPromise(
-              budgetRepo.list(user, "2026-10", undefined, scoped.id),
-            )
-          )[0]!;
-          assert.equal(result.spent, "1.31");
-          assert.equal(result.pending, "0.05");
-          const dto = Schema.decodeUnknownSync(BudgetDto)(
-            budgetDto(result, "2026-10"),
-          );
-          assert.equal(dto.exceeded, "0.31");
-          assert.equal(dto.remaining, "0.00");
-          assert.equal(
-            (
-              await Effect.runPromise(
-                budgetRepo.list(user, "2026-10", a, scoped.id),
-              )
-            )[0]!.spent,
-            "1.11",
-          );
-          assert.equal(
-            (
-              await Effect.runPromise(
-                budgetRepo.list(user, "2026-10", undefined, global.id),
-              )
-            )[0]!.spent,
-            "3.31",
-          );
-          assert.equal(
-            (
-              await Effect.runPromise(
-                budgetRepo.list(user, "2026-11", undefined, scoped.id),
-              )
-            )[0]!.spent,
-            "100.00",
-          );
-          assert.equal(
-            await Effect.runPromise(
-              budgetRepo.ownsCategory(user, otherCategory),
-            ),
-            false,
-          );
-          assert.equal(
-            await Effect.runPromise(budgetRepo.ownsCategory(user, id(22))),
-            false,
-          );
-        },
-      );
-      await t.test(
-        "CRUD ownership and expense scope",
-        async () => {
-          assert.equal(
-            await Effect.runPromise(
-              budgetRepo.update(other, scoped.id, { name: "Stolen" }),
-            ),
-            null,
-          );
-          assert.deepEqual(
-            await Effect.runPromise(
-              budgetRepo.list(other, "2026-10", undefined, scoped.id),
-            ),
-            [],
-          );
-          assert.equal(
-            await Effect.runPromise(budgetRepo.delete(other, scoped.id)),
-            false,
-          );
-          await Effect.runPromise(
-            budgetRepo.update(user, scoped.id, { about_type: "expense" }),
-          );
-          assert.equal(
-            (
-              await Effect.runPromise(
-                budgetRepo.list(user, "2026-10", undefined, scoped.id),
-              )
-            )[0]!.spent,
-            "1.31",
-          );
-          assert.equal(
-            await Effect.runPromise(budgetRepo.delete(user, scoped.id)),
-            true,
-          );
-        },
-      );
-      const runSavings = <A, E>(
-        effect: Effect.Effect<A, E, SavingsRepository>,
+      const repo = await run(BudgetRepository);
+      const create = (
+        name: string,
+        direction: "spending" | "saving",
+        period: "monthly" | "quarterly" | "yearly" | null,
       ) =>
         Effect.runPromise(
-          effect.pipe(
-            Effect.provide(SavingsRepositoryPostgresLayer),
-            Effect.provideService(DatabaseService, drizzle(client)),
-          ),
+          repo.create(user, { name, direction, limit_amount: "1", period }),
         );
-      const savingsRepo = await runSavings(SavingsRepository);
-      const goal = await Effect.runPromise(
-        savingsRepo.create(user, {
-          name: "Trip",
-          account_id: a,
-          current_amount: "0",
-          target_amount: "1",
-        }),
-      );
-      await t.test(
-        "concurrent deposits preserve exact cents and withdrawals cannot go negative",
-        async () => {
-          await Promise.all(
-            ["0.10", "0.20"].map((amount) =>
-              Effect.runPromise(
-                savingsRepo.adjust(user, goal.id, amount, "deposit"),
-              ),
-            ),
-          );
-          const current = (
-            await Effect.runPromise(savingsRepo.list(user, undefined, goal.id))
-          )[0]!;
-          const dto = Schema.decodeUnknownSync(SavingsDto)(savingsDto(current));
-          assert.equal(dto.current_amount, "0.30");
-          assert.equal(dto.remaining, "0.70");
-          assert.equal(
-            await Effect.runPromise(
-              savingsRepo.adjust(user, goal.id, "0.31", "withdraw"),
-            ),
-            null,
-          );
-          assert.equal(
-            await Effect.runPromise(
-              savingsRepo.adjust(user, goal.id, "9999999999.99", "deposit"),
-            ),
-            null,
-          );
+      const monthly = await create("Food", "spending", "monthly");
+      const quarterly = await create("Quarter", "spending", "quarterly");
+      const goal = await create("Trip", "saving", null);
+      let n = 100;
+      const line = async (
+        type: string,
+        date: string,
+        budget: string | null,
+        amount: string,
+        state = "Completed",
+        account = a,
+        owner = user,
+      ) => {
+        const tx = id(n++);
+        await client`INSERT INTO transactions VALUES (${tx}, ${owner}, ${type}, ${id(20)}, NULL, ${date})`;
+        await client`INSERT INTO transactions_splits VALUES (${id(n++)}, ${tx}, ${account}, ${amount}, ${state}, ${budget})`;
+      };
+      await line("expense", "2026-10-19T12:00:00Z", monthly.id, "0.10");
+      await line("expense", "2026-10-19T12:00:00Z", monthly.id, "0.20", "Completed", b);
+      await line("expense", "2026-10-19T12:00:00Z", monthly.id, "0.05", "Pending");
+      await line("expense", "2026-10-19T12:00:00Z", null, "9.00"); // same category, not linked
+      await line("expense", "2026-10-31T23:00:00Z", monthly.id, "100"); // November in Madrid
+      await line("expense", "2026-09-30T22:00:00Z", monthly.id, "0.01"); // October in Madrid
+      await line("expense", "2026-10-19T12:00:00Z", monthly.id, "50", "Completed", foreign); // malformed foreign account
+      await line("expense", "2026-10-19T12:00:00Z", monthly.id, "50", "Completed", foreign, other);
+      await line("expense", "2026-10-05T12:00:00Z", quarterly.id, "0.80");
+      await line("expense", "2026-09-05T12:00:00Z", quarterly.id, "7.00"); // previous quarter
+      await line("income", "2025-03-01T12:00:00Z", goal.id, "3.00");
+      await line("transfer", "2026-10-01T12:00:00Z", goal.id, "5.00");
+      await line("expense", "2026-10-02T12:00:00Z", goal.id, "1.20");
+      await line("income", "2026-10-02T12:00:00Z", goal.id, "4.00", "Pending");
+      const one = async (budget: string, month: string, accountId?: string) =>
+        (
           await Effect.runPromise(
-            savingsRepo.adjust(user, goal.id, "0.30", "withdraw"),
-          );
-          assert.equal(
-            (
-              await Effect.runPromise(
-                savingsRepo.list(user, undefined, goal.id),
-              )
-            )[0]!.current_amount,
-            "0.00",
-          );
-        },
-      );
-      await t.test("savings CRUD and account/goal ownership", async () => {
+            repo.list(user, { month, accountId, id: budget }),
+          )
+        )[0]!;
+
+      await t.test("monthly cap counts only linked lines of the month, pending apart", async () => {
+        const result = await one(monthly.id, "2026-10");
+        const dto = Schema.decodeUnknownSync(BudgetDto)(
+          budgetDto(result, "2026-10"),
+        );
+        assert.equal(dto.current, "0.31");
+        assert.equal(dto.pending, "0.05");
+        assert.equal(dto.remaining, "0.69");
+        assert.equal(dto.period, "monthly");
         assert.equal(
-          await Effect.runPromise(savingsRepo.ownsAccount(user, foreign)),
-          false,
+          budgetDto(await one(monthly.id, "2026-10", a), "2026-10").current,
+          "0.11",
+        );
+        assert.equal(
+          budgetDto(await one(monthly.id, "2026-11"), "2026-11").current,
+          "100.00",
+        );
+        assert.equal(
+          budgetDto(await one(monthly.id, "2026-12"), "2026-12").current,
+          "0.00",
+        );
+      });
+      await t.test("quarterly cap spans its calendar quarter", async () => {
+        for (const month of ["2026-10", "2026-12"])
+          assert.equal(
+            budgetDto(await one(quarterly.id, month), month).current,
+            "0.80",
+          );
+        assert.equal(
+          budgetDto(await one(quarterly.id, "2026-09"), "2026-09").current,
+          "7.00",
+        );
+      });
+      await t.test("goal without period adds income and transfers and subtracts expenses of any date", async () => {
+        const dto = budgetDto(await one(goal.id, "2026-10"), "2026-10");
+        assert.equal(dto.current, "6.80");
+        assert.equal(dto.pending, "4.00");
+        assert.equal(dto.exceeded, "5.80");
+        assert.equal(dto.direction, "saving");
+      });
+      await t.test("direction filter, ownership, update and delete", async () => {
+        const goals = await Effect.runPromise(
+          repo.list(user, { month: "2026-10", direction: "saving" }),
         );
         assert.deepEqual(
-          await Effect.runPromise(savingsRepo.list(other, undefined, goal.id)),
-          [],
+          goals.map((g) => g.id),
+          [goal.id],
+        );
+        assert.equal(
+          (await Effect.runPromise(repo.list(other, { month: "2026-10" })))
+            .length,
+          0,
         );
         assert.equal(
           await Effect.runPromise(
-            savingsRepo.update(other, goal.id, { name: "Stolen" }),
+            repo.update(other, goal.id, { limit_amount: "2" }),
           ),
           null,
-        );
-        assert.equal(
-          await Effect.runPromise(
-            savingsRepo.adjust(other, goal.id, "1", "deposit"),
-          ),
-          null,
-        );
-        assert.equal(
-          await Effect.runPromise(savingsRepo.delete(other, goal.id)),
-          false,
         );
         assert.equal(
           (await Effect.runPromise(
-            savingsRepo.update(user, goal.id, { target_amount: "2" }),
-          ))!.target_amount,
+            repo.update(user, goal.id, { limit_amount: "2", period: "yearly" }),
+          ))!.limit_amount,
           "2.00",
         );
-        assert.equal(
-          await Effect.runPromise(savingsRepo.delete(user, goal.id)),
-          true,
-        );
+        assert.equal(await Effect.runPromise(repo.ownsAccount(user, foreign)), false);
+        assert.equal(await Effect.runPromise(repo.delete(user, goal.id)), true);
       });
     } finally {
       await client.end();

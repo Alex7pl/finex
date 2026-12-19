@@ -40,8 +40,8 @@ export function BudgetsWidget({
                       warning ? "text-terracotta-deep" : "text-ink-muted"
                     }
                   >
-                    {formatMoney(budget.spent)} de{" "}
-                    {formatMoney(budget.monthly_limit)}
+                    {formatMoney(budget.current)} de{" "}
+                    {formatMoney(budget.limit)}
                   </span>
                 </div>
                 <div

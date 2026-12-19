@@ -10,8 +10,22 @@ import { and, eq, sql } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 import { AccountRepository } from "./accounts.repository.js";
 
+/**
+ * What each movement does to each account, signed, for every state. Expects a `visible` CTE of transactions.
+ * A transfer credits each destination line and debits its origin by the same amount.
+ * Shared with the movement list so account balances and running balances cannot disagree.
+ */
+export const ledgerEffects = sql`
+    SELECT t.id AS transaction_id, s.account_id, t.created_at AS period, t.type, s.state,
+      CASE WHEN t.type = 'expense' THEN -abs(s.amount)
+        ELSE abs(s.amount) END AS amount
+    FROM visible t JOIN transactions_splits s ON s.transaction_id = t.id
+    UNION ALL
+    SELECT t.id, t."from", t.created_at, t.type, s.state, -abs(s.amount)
+    FROM visible t JOIN transactions_splits s ON s.transaction_id = t.id
+    WHERE t.type = 'transfer' AND t."from" IS NOT NULL`;
+
 // Use the same visibility boundary as the transaction feed, including every account leg.
-// Each completed transfer split credits its destination and debits its source once.
 const movements = (userId: string) => sql`
   visible AS (
     SELECT t.* FROM transactions t WHERE t.user_id = ${userId}
@@ -19,15 +33,7 @@ const movements = (userId: string) => sql`
       AND NOT EXISTS (SELECT 1 FROM transactions_splits s JOIN accounts a ON a.id = s.account_id
         WHERE s.transaction_id = t.id AND a.user_id <> ${userId})
   ), movements AS (
-    SELECT s.account_id, t.created_at AS period, t.type,
-      CASE WHEN t.type = 'expense' THEN -abs(s.amount)
-        ELSE abs(s.amount) END AS amount
-    FROM visible t JOIN transactions_splits s ON s.transaction_id = t.id
-    WHERE s.state = 'Completed'
-    UNION ALL
-    SELECT t."from", t.created_at, t.type, -abs(s.amount)
-    FROM visible t JOIN transactions_splits s ON s.transaction_id = t.id
-    WHERE t.type = 'transfer' AND t."from" IS NOT NULL AND s.state = 'Completed'
+    SELECT e.account_id, e.period, e.type, e.amount FROM (${ledgerEffects}) e WHERE e.state = 'Completed'
   )`;
 
 export const AccountRepositoryPostgresLayer = Layer.effect(
@@ -123,7 +129,7 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
             return rows.length > 0;
           },
           catch: (cause) => {
-            // Drizzle wraps PostgreSQL errors. RESTRICT keeps movements, debts, incomes and savings linked to it.
+            // Drizzle wraps PostgreSQL errors. RESTRICT keeps movements, debts and incomes linked to it.
             const error = cause as { code?: string; cause?: { code?: string } };
             const inUse = [error.code, error.cause?.code].some(
               (code) => code === "23503" || code === "23001",

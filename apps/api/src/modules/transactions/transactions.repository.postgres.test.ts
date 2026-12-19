@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { DatabaseService } from "@/db/db.service.js";
-import { TransactionDto, TransactionList } from "@finex/shared/transactions/transactions.schema.js";
+import { TransactionDetail, TransactionDto, TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { TransactionRepository } from "./transactions.repository.js";
 import { TransactionRepositoryPostgresLayer } from "./transactions.repository.postgres.js";
 import { parseTransactionFilters } from "./transactions.validation.js";
@@ -26,10 +26,14 @@ test("Postgres transaction listing, grouping, filters and ownership", {
         amount numeric(12,2), "from" uuid, category_id uuid, debt_id uuid, income_id uuid,
         created_at timestamptz, updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid,
-        account_id uuid, amount numeric(12,2), state text);
+        account_id uuid, amount numeric(12,2), state text, budget_id uuid);
+      CREATE TEMP TABLE budgets (id uuid PRIMARY KEY, user_id uuid, name text, direction text);
+      CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text);
+      CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text);
+      CREATE EXTENSION IF NOT EXISTS unaccent;
     `);
-    await client`INSERT INTO accounts VALUES (${a}, ${user}, 'Main', null, null),
-      (${b}, ${user}, 'Savings', '🏦', '#fff'), (${foreign}, ${other}, 'Private', null, null)`;
+    await client`INSERT INTO accounts VALUES (${a}, ${user}, 'Main', null),
+      (${b}, ${user}, 'Savings', '#fff'), (${foreign}, ${other}, 'Private', null)`;
     await client`INSERT INTO categories (id, user_id, name, kind) VALUES
       (${id(40)}, ${user}, 'Food', 'expense'), (${id(41)}, ${user}, 'Salary', 'income'),
       (${id(42)}, ${other}, 'Private', 'expense')`;
@@ -73,7 +77,7 @@ test("Postgres transaction listing, grouping, filters and ownership", {
       assert.equal(transfer.from_account?.id, a);
       assert.equal(transfer.splits.length, 2);
       assert.equal(transfer.splits[0]!.account.id, b);
-      assert.deepEqual(Schema.decodeUnknownSync(TransactionDto)(await detail(id(20))), transfer);
+      assert.deepEqual(Schema.decodeUnknownSync(TransactionDto)(await detail(id(20))), Schema.decodeUnknownSync(TransactionDto)(transfer));
     });
     await t.test("source/destination filters retain complete transfers and do not duplicate", async () => {
       assert.equal((await list({ accountId: a })).total, 3);
@@ -131,6 +135,63 @@ test("Postgres transaction listing, grouping, filters and ownership", {
       const ascending = await list({ sortOrder: "asc" });
       const descending = await list({ sortOrder: "desc" });
       assert.deepEqual(ascending.items.map((item) => item.id), descending.items.map((item) => item.id).reverse());
+    });
+    const balances = async (raw: Record<string, string>) => Object.fromEntries(
+      (await list(raw)).items.map((item) => [item.id, item.balance_after]));
+    await t.test("summary covers the whole filtered set and keeps internal transfers apart", async () => {
+      const full = await list({});
+      assert.deepEqual(full.summary, { income: "2000.00", expense: "3.50", net: "1996.50", moved: "100.10",
+        counts: { income: 1, expense: 1, transfer: 1 } });
+      const paged = await list({ limit: "1" });
+      assert.equal(paged.items.length, 1);
+      assert.deepEqual(paged.summary, full.summary);
+      assert.deepEqual((await list({ kind: "transfer" })).summary, { income: "0.00", expense: "0.00", net: "0.00", moved: "100.10",
+        counts: { income: 0, expense: 0, transfer: 1 } });
+      assert.deepEqual((await list({ search: "nothing matches" })).summary.counts, { income: 0, expense: 0, transfer: 0 });
+    });
+    await t.test("running balance follows the accounts in scope and ignores every other filter and the sort", async () => {
+      // Date order: transfer A→B (60.05 completed, 40.05 pending), expense 3.50 on A, income 2000 on A.
+      const all = { [id(20)]: "0.00", [id(21)]: "-3.50", [id(24)]: "1996.50" };
+      assert.deepEqual(await balances({}), all);
+      assert.deepEqual(await balances({ accountId: a }), { [id(20)]: "-60.05", [id(21)]: "-63.55", [id(24)]: "1936.45" });
+      assert.deepEqual(await balances({ accountId: b }), { [id(20)]: "60.05" });
+      assert.deepEqual(await balances({ accountId: `${a},${b}` }), all);
+      assert.deepEqual(await balances({ sortBy: "amount", sortOrder: "asc" }), all);
+      assert.deepEqual(await balances({ search: "Salary" }), { [id(24)]: "1996.50" });
+      assert.deepEqual(await balances({ kind: "expense", limit: "1" }), { [id(21)]: "-3.50" });
+    });
+    await t.test("detail shows each affected account before and after, with what is still pending", async () => {
+      const effects = async (n: number) => (await detail(id(n)))!.effects.map((e) => [e.account.name, e.before, e.after, e.pending]);
+      assert.deepEqual(await effects(20), [["Main", "0.00", "-60.05", "40.05"], ["Savings", "0.00", "60.05", "40.05"]]);
+      assert.deepEqual(await effects(21), [["Main", "-60.05", "-63.55", "0.00"]]);
+      assert.deepEqual(await effects(24), [["Main", "-63.55", "1936.45", "0.00"]]);
+      Schema.decodeUnknownSync(TransactionDetail)(await detail(id(20)));
+    });
+    await t.test("search reaches account, category, budget and source names without accents; states and budget filter", async () => {
+      await client`INSERT INTO budgets VALUES (${id(50)}, ${user}, 'Viaje a Japón', 'saving'), (${id(51)}, ${other}, 'Japón privado', 'saving')`;
+      await client`INSERT INTO incomes VALUES (${id(60)}, ${user}, 'Nómina mensual')`;
+      await client`INSERT INTO transactions (id, user_id, type, description, amount, income_id, category_id, created_at)
+        VALUES (${id(27)}, ${user}, 'income', 'Bizum', 50, ${id(60)}, ${id(41)}, '2026-10-20T12:00:00Z')`;
+      await client`INSERT INTO transactions_splits VALUES (${id(39)}, ${id(27)}, ${b}, 50, 'Pending', ${id(50)})`;
+      const ids = async (raw: Record<string, string>) => (await list(raw)).items.map((item) => item.id).sort();
+      assert.deepEqual(await ids({ search: "savin" }), [id(20), id(27)]);
+      assert.deepEqual(await ids({ search: "nomina" }), [id(27)]);
+      assert.deepEqual(await ids({ search: "JAPON" }), [id(27)]);
+      assert.deepEqual(await ids({ search: "salar" }), [id(24), id(27)]); // description of one, category of the other
+      assert.deepEqual(await ids({ search: "privado" }), []);
+      assert.deepEqual(await ids({ state: "Pending,Mixed" }), [id(20), id(27)]);
+      assert.deepEqual(await ids({ state: "Completed" }), [id(21), id(24)]);
+      assert.deepEqual(await ids({ budgetId: id(50) }), [id(27)]);
+      assert.deepEqual(await ids({ budgetId: id(51) }), []);
+      const item = (await list({ budgetId: id(50) })).items[0]!;
+      assert.deepEqual(item.source, { kind: "income", id: id(60), name: "Nómina mensual" });
+      assert.deepEqual(item.splits[0]!.budget, { id: id(50), name: "Viaje a Japón", direction: "saving" });
+      assert.equal((await list({ kind: "expense" })).items[0]!.source, null);
+      // A movement that is entirely pending leaves the balance where it was.
+      assert.equal(item.balance_after, "1996.50");
+      assert.deepEqual((await detail(id(27)))!.effects.map((e) => [e.account.name, e.before, e.after, e.pending]),
+        [["Savings", "60.05", "60.05", "50.00"]]);
+      Schema.decodeUnknownSync(TransactionList)(await list({}));
     });
   } finally {
     await client.end();

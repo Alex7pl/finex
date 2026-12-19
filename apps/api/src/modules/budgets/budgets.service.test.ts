@@ -16,16 +16,16 @@ const row: BudgetSummary = {
   id,
   user_id: id,
   name: "Food",
-  monthly_limit: "0.30",
-  about_type: null,
-  category_id: null,
-  spent: "0.10",
-  pending: "0.05",
+  direction: "spending",
+  limit_amount: "0.30",
+  period: "monthly",
+  net: "-0.10",
+  pending_net: "-0.05",
   created_at: new Date(),
   updated_at: new Date(),
 };
 const repository: typeof BudgetRepository.Service = {
-  list: (owner, month) => {
+  list: (owner, { month }) => {
     assert.equal(owner, id);
     assert.match(month, /^\d{4}-\d{2}$/);
     return Effect.succeed([row]);
@@ -34,7 +34,6 @@ const repository: typeof BudgetRepository.Service = {
   update: () => Effect.succeed(row),
   delete: () => Effect.succeed(true),
   ownsAccount: () => Effect.succeed(false),
-  ownsCategory: () => Effect.succeed(false),
 };
 const run = <E>(
   effect: Effect.Effect<unknown, E, CurrentUser | BudgetRepository>,
@@ -53,13 +52,23 @@ test("budget uses exact cents and excludes pending from remaining/progress", () 
   assert.equal(dto.exceeded, "0.00");
   assert.equal(dto.progress_percent, 33.33);
   assert.equal(
-    budgetDto({ ...row, spent: "0.40" }, "2026-10").exceeded,
+    budgetDto({ ...row, net: "-0.40" }, "2026-10").exceeded,
     "0.10",
   );
+  assert.equal(dto.current, "0.10");
+  assert.equal(dto.pending, "0.05");
+  // A goal reads the same lines with the opposite sign: income adds, expenses subtract.
+  const goal = budgetDto(
+    { ...row, direction: "saving", period: null, net: "0.20", pending_net: "0.05" },
+    "2026-10",
+  );
+  assert.equal(goal.current, "0.20");
+  assert.equal(goal.remaining, "0.10");
+  assert.equal(goal.period, null);
 });
 test("budget accepts explicit month and rejects malformed strict inputs", async () => {
   assert.equal((await run(listBudgets({ month: "2026-10" })))._tag, "Right");
-  for (const monthly_limit of [
+  for (const limit of [
     0.1,
     "0",
     "-1",
@@ -68,8 +77,8 @@ test("budget accepts explicit month and rejects malformed strict inputs", async 
     "10000000000",
     "01.20",
   ]) {
-    const result = await run(createBudget({ name: "Food", monthly_limit }));
-    assert.equal(result._tag, "Left", String(monthly_limit));
+    const result = await run(createBudget({ name: "Food", limit }));
+    assert.equal(result._tag, "Left", String(limit));
   }
   for (const query of [
     { month: "2026-13" },
@@ -78,27 +87,34 @@ test("budget accepts explicit month and rejects malformed strict inputs", async 
   ])
     assert.equal((await run(listBudgets(query)))._tag, "Left");
   assert.equal((await run(updateBudget(id, {})))._tag, "Left");
+  // Stored amounts, categories and accounts are no longer part of a budget.
+  for (const extra of [
+    { current_amount: "5" },
+    { category_id: id },
+    { account_id: id },
+    { about_type: "expense" },
+    { direction: "income" },
+    { period: "weekly" },
+  ])
+    assert.equal(
+      (await run(createBudget({ name: "Food", limit: "1", ...extra })))._tag,
+      "Left",
+      JSON.stringify(extra),
+    );
   assert.equal(
     (
       await run(
-        createBudget({
-          name: "Food",
-          monthly_limit: "1",
-          about_type: "income",
-        }),
+        createBudget({ name: "Trip", limit: "2500", direction: "saving" }),
       )
     )._tag,
-    "Left",
+    "Right",
   );
 });
-test("budgets reject foreign or income categories and hide another owner's budget", async () => {
-  const foreign = await run(
-    createBudget({ name: "Food", monthly_limit: "10", category_id: id }),
-  );
-  assert.equal(foreign._tag, "Left");
+test("budgets hide another owner's budget", async () => {
   const absent = {
     ...repository,
     list: () => Effect.succeed([]),
+    update: () => Effect.succeed(null),
     delete: () => Effect.succeed(false),
   };
   for (const operation of [

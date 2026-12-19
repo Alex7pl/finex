@@ -11,8 +11,7 @@ navegador no conoce la dirección interna de la API ni accede a la base de datos
 | Gráfico y balance del mes | `GET /accounts/balance-history` |
 | Movimientos, búsqueda y paginación | `GET /transactions` |
 | Detalle y transferencias internas | `GET /transactions/:id` |
-| Presupuestos y consumo | `GET /budgets` |
-| Objetivos y progreso | `GET /savings` |
+| Presupuestos y objetivos | `GET /budgets` (una llamada; `direction` separa topes `spending` de objetivos `saving`) |
 
 El dashboard ya no monta ni ofrece insights en el catálogo. Las preferencias
 antiguas descartan ese widget al hidratarse. Se conservan las opciones de

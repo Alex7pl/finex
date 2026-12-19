@@ -55,7 +55,12 @@ test("empty API results display empty states and zero amounts instead of sample 
     accounts: [],
     budgets: [],
     goals: [],
-    transactions: { items: [], total: 0, page: 1, limit: 10, has_more: false },
+    transactions: {
+      ...dashboardFixture.transactions,
+      items: [],
+      total: 0,
+      has_more: false,
+    },
     balance: {
       ...dashboardFixture.balance,
       total_balance: "0.00",

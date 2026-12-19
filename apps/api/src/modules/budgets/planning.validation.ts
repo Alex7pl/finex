@@ -12,6 +12,7 @@ export const monthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
 export const listQuery = z.strictObject({
   month: monthSchema.optional(),
   accountId: z.uuid().optional(),
+  direction: z.enum(["spending", "saving"]).optional(),
 });
 export const name = z.string().trim().min(1).max(200);
 export function invalid(message: string) {

@@ -20,7 +20,7 @@ async function request(path: string, authenticated = true, failed = false) {
     list: (_userId, filters) => {
       calls++;
       return failed ? Effect.fail(new DatabaseError({ message: "private database error" })) :
-        Effect.succeed({ items: [], total: 0, page: filters.page, limit: filters.limit, has_more: false });
+        Effect.succeed({ items: [], summary: { income: "0.00", expense: "0.00", net: "0.00", moved: "0.00", counts: { income: 0, expense: 0, transfer: 0 } }, total: 0, page: filters.page, limit: filters.limit, has_more: false });
     },
     setCategory: () => Effect.succeed(null),
     findById: () => { calls++; return Effect.succeed(null); },
@@ -64,7 +64,8 @@ test("transaction endpoints require authentication before validation or database
 test("transaction HTTP contracts: pagination, validation, 404 and safe database error", async () => {
   const response = await request("/transactions?page=2&limit=10");
   assert.equal(response.status, 200);
-  assert.deepEqual(response.body, { items: [], total: 0, page: 2, limit: 10, has_more: false });
+  assert.deepEqual(response.body, { items: [], total: 0, page: 2, limit: 10, has_more: false,
+    summary: { income: "0.00", expense: "0.00", net: "0.00", moved: "0.00", counts: { income: 0, expense: 0, transfer: 0 } } });
   for (const path of ["/transactions?limit=101", "/transactions/bad-id"]) {
     const invalid = await request(path);
     assert.equal(invalid.status, 400);

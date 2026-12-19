@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { idColumn, moneyColumn, timestampColumns } from "../helpers.js";
 import { accounts } from "./accounts.js";
+import { budgets } from "./budgets.js";
 import { categories } from "./categories.js";
 import { debts } from "./debts.js";
 import { incomes } from "./incomes.js";
@@ -83,11 +84,14 @@ export const transactions_splits = pgTable(
 
     amount: moneyColumn("amount").notNull(),
 
+    budget_id: uuid("budget_id").references(() => budgets.id, { onDelete: "set null", onUpdate: "cascade" }),
+
     state: transactionsSplitsStateEnum("state").notNull().default("Pending"),
   },
   (table) => [
     index("transactions_splits_transaction_id_idx").on(table.transaction_id),
     index("transactions_splits_account_id_idx").on(table.account_id),
+    index("transactions_splits_budget_id_idx").on(table.budget_id),
     check("transactions_splits_amount_non_zero", sql`${table.amount} <> 0`),
   ],
 );

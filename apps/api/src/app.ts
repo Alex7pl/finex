@@ -6,7 +6,6 @@ import { accountRouter } from "./modules/accounts/accounts.handlers.js";
 import { authRouter } from "./modules/auth/auth.handlers.js";
 import { budgetRouter } from "./modules/budgets/budgets.handlers.js";
 import { categoryRouter } from "./modules/categories/categories.handlers.js";
-import { savingsRouter } from "./modules/savings/savings.handlers.js";
 import { transactionRouter } from "./modules/transactions/transactions.handlers.js";
 import { usersRouter } from "./modules/users/users.router.js";
 import { createSourceRouter } from "./modules/ledger/ledger.handlers.js";
@@ -30,7 +29,6 @@ export function createApp() {
   app.use("/transactions", transactionRouter);
   app.use("/categories", categoryRouter);
   app.use("/budgets", budgetRouter);
-  app.use("/savings", savingsRouter);
   app.use("/debts", createSourceRouter("debt"));
   app.use("/incomes", createSourceRouter("income"));
 

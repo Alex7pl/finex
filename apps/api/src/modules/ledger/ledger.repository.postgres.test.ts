@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { cents } from "@/shared/money.js";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { Effect, Schema } from "effect";
@@ -22,10 +23,13 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, kind text, name text, emoji text, color text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), quota numeric(12,2), capital numeric(12,2), interests numeric(12,2), time_limit timestamptz, is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), amount numeric(12,2), is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+      CREATE TEMP TABLE budgets (id uuid PRIMARY KEY, user_id uuid, name text, direction text);
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text, category_id uuid, amount numeric(12,2), "from" uuid, debt_id uuid REFERENCES debts(id) ON DELETE SET NULL, income_id uuid REFERENCES incomes(id) ON DELETE SET NULL, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
-      CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid REFERENCES transactions(id) ON DELETE CASCADE, account_id uuid REFERENCES accounts(id), amount numeric(12,2), state text);
+      CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid REFERENCES transactions(id) ON DELETE CASCADE, account_id uuid REFERENCES accounts(id), amount numeric(12,2), state text, budget_id uuid REFERENCES budgets(id) ON DELETE SET NULL);
     `);
-    await client`INSERT INTO accounts VALUES (${a}, ${user}, 'Main', null, null), (${b}, ${user}, 'Savings', null, null), (${foreign}, ${other}, 'Private', null, null)`;
+    const cap = id(50), goal = id(51), foreignGoal = id(52);
+    await client`INSERT INTO budgets VALUES (${cap}, ${user}, 'Food', 'spending'), (${goal}, ${user}, 'Trip', 'saving'), (${foreignGoal}, ${other}, 'Private', 'saving')`;
+    await client`INSERT INTO accounts VALUES (${a}, ${user}, 'Main', null), (${b}, ${user}, 'Savings', null), (${foreign}, ${other}, 'Private', null)`;
     await client`INSERT INTO categories (id, user_id, kind, name) VALUES (${expense}, ${user}, 'expense', 'Rent'), (${income}, ${user}, 'income', 'Salary'), (${id(22)}, ${other}, 'income', 'Private')`;
     const provide = <A, E, R>(program: Effect.Effect<A, E, R>) => program.pipe(
       Effect.provide(LedgerRepositoryPostgresLayer), Effect.provide(TransactionRepositoryPostgresLayer),
@@ -121,9 +125,11 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       assert.equal(data?.debt_id, null);
       assert.equal(data?.income_id, null);
     });
-    await t.test("transfer moves a completed amount between two owned accounts without category", async () => {
+    await t.test("transfer leaves one account and lands completed on several, without category", async () => {
+      await client`INSERT INTO accounts VALUES (${id(13)}, ${user}, 'Trips', null)`;
+      const c = id(13);
       const movement = await run(repo.createTransfer(user, { type: "transfer", amount: "15.25", description: "Ahorro",
-        from_account_id: a, to_account_id: b }));
+        from_account_id: a, splits: [{ account_id: b, amount: "10.00", state: "Completed", budget_id: goal }, { account_id: c, amount: "5.25", state: "Completed" }] }));
       const data = await run(transactions.findById(user, movement));
       assert.equal(data?.type, "transfer");
       assert.equal(data?.amount, "15.25");
@@ -131,13 +137,42 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       assert.equal(data?.state, "Completed");
       assert.equal(data?.is_internal_transfer, true);
       assert.equal(data?.from_account?.id, a);
-      assert.deepEqual(data?.splits.map((s) => [s.account.id, s.amount, s.state]), [[b, "15.25", "Completed"]]);
+      assert.deepEqual(data?.splits.map((s) => [s.account.id, s.amount, s.state, s.budget?.name ?? null]).sort(),
+        [[b, "10.00", "Completed", "Trip"], [c, "5.25", "Completed", null]].sort());
+      // The origin loses the whole amount; each destination gains its own line.
+      const moved = Object.fromEntries(data!.effects.map((e) => [e.account.id, cents(e.after) - cents(e.before)]));
+      assert.deepEqual(moved, { [a]: -1525n, [b]: 1000n, [c]: 525n });
       const before = (await client`SELECT count(*)::int AS n FROM transactions`)[0]!.n;
-      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: foreign }));
-      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: foreign, to_account_id: a }));
-      await rejected(repo.createTransfer(other, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: b }));
-      await rejected(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: a, to_account_id: a }));
+      const transfer = (from: string, splits: { account_id: string; amount: string; budget_id?: string }[], owner = user) =>
+        repo.createTransfer(owner, { type: "transfer", amount: "1", description: null, from_account_id: from,
+          splits: splits.map((s) => ({ ...s, state: "Completed" as const })) });
+      await rejected(transfer(a, [{ account_id: foreign, amount: "1" }]));
+      await rejected(transfer(foreign, [{ account_id: a, amount: "1" }]));
+      await rejected(transfer(a, [{ account_id: b, amount: "1" }], other));
+      await rejected(transfer(a, [{ account_id: a, amount: "1" }]));
+      await rejected(transfer(a, [{ account_id: b, amount: "0.50" }, { account_id: b, amount: "0.50" }]));
+      await rejected(transfer(a, [{ account_id: b, amount: "0.50" }, { account_id: c, amount: "0.40" }]));
+      await rejected(transfer(a, [{ account_id: b, amount: "1", budget_id: cap }]));
       assert.equal((await client`SELECT count(*)::int AS n FROM transactions`)[0]!.n, before);
+    });
+    await t.test("lines link to owned budgets that accept the movement type; settling and deleting keep the movement", async () => {
+      const expenseLines = (first: "Pending" | "Completed") => [
+        { account_id: a, amount: "0.70", state: first, budget_id: cap }, { account_id: b, amount: "0.30", state: "Completed" as const, budget_id: goal }];
+      const movement = await run(repo.createMovement(user, { type: "expense", amount: "1", category_id: expense, description: "Dinner",
+        splits: expenseLines("Pending") }));
+      const names = async () => (await run(transactions.findById(user, movement)))!.splits
+        .map((s) => [s.amount, s.state, s.budget?.name ?? null]).sort();
+      assert.deepEqual(await names(), [["0.30", "Completed", "Trip"], ["0.70", "Pending", "Food"]]);
+      await run(repo.settle(user, movement, expenseLines("Completed")));
+      assert.deepEqual(await names(), [["0.30", "Completed", "Trip"], ["0.70", "Completed", "Food"]]);
+      const income = (budget_id: string) => repo.createMovement(user, { type: "income", amount: "1", category_id: null, description: null,
+        splits: [{ account_id: a, amount: "1", state: "Completed", budget_id }] });
+      await run(income(goal));
+      await rejected(income(cap)); // money coming in cannot count towards a spending cap
+      await rejected(income(foreignGoal));
+      await rejected(repo.settle(user, movement, [{ account_id: a, amount: "1", state: "Completed", budget_id: foreignGoal }]));
+      await client`DELETE FROM budgets WHERE id = ${cap}`;
+      assert.deepEqual(await names(), [["0.30", "Completed", "Trip"], ["0.70", "Completed", null]]);
     });
   } finally { await client.end(); }
 });

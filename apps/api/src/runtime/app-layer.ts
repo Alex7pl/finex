@@ -3,7 +3,6 @@ import { AccountRepositoryPostgresLayer } from "@/modules/accounts/accounts.repo
 import { AuthRepositoryPostgresLayer } from "@/modules/auth/auth.repository.postgres.js";
 import { BudgetRepositoryPostgresLayer } from "@/modules/budgets/budgets.repository.postgres.js";
 import { CategoryRepositoryPostgresLayer } from "@/modules/categories/categories.repository.postgres.js";
-import { SavingsRepositoryPostgresLayer } from "@/modules/savings/savings.repository.postgres.js";
 import { TransactionRepositoryPostgresLayer } from "@/modules/transactions/transactions.repository.postgres.js";
 import { UserRepositoryPostgresLayer } from "@/modules/users/users.repository.postgres.js";
 import { LedgerRepositoryPostgresLayer } from "@/modules/ledger/ledger.repository.postgres.js";
@@ -16,6 +15,5 @@ export const AppLayer = Layer.mergeAll(
   TransactionRepositoryPostgresLayer,
   CategoryRepositoryPostgresLayer,
   BudgetRepositoryPostgresLayer,
-  SavingsRepositoryPostgresLayer,
   LedgerRepositoryPostgresLayer,
 ).pipe(Layer.provide(DatabaseLayer));

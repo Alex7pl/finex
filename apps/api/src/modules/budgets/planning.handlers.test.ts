@@ -10,11 +10,6 @@ import type { runProtected } from "@/runtime/run-request.js";
 import { errorMiddleware } from "@/middleware/error.middleware.js";
 import { BudgetRepository, type BudgetSummary } from "./budgets.repository.js";
 import { createBudgetRouter } from "./budgets.handlers.js";
-import {
-  SavingsRepository,
-  type SavingsRow,
-} from "../savings/savings.repository.js";
-import { createSavingsRouter } from "../savings/savings.handlers.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const user = { id, email: "user@example.com" };
@@ -23,21 +18,11 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     id,
     user_id: id,
     name: "Food",
-    monthly_limit: "50.00",
-    category_id: null,
-    about_type: null,
-    spent: "10.00",
-    pending: "2.00",
-    created_at: new Date(),
-    updated_at: new Date(),
-  };
-  let goal: SavingsRow = {
-    id,
-    user_id: id,
-    account_id: id,
-    name: "Trip",
-    target_amount: "100.00",
-    current_amount: "0.00",
+    direction: "spending",
+    limit_amount: "50.00",
+    period: "monthly",
+    net: "-10.00",
+    pending_net: "-2.00",
     created_at: new Date(),
     updated_at: new Date(),
   };
@@ -61,46 +46,19 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       return Effect.succeed(exists);
     },
     ownsAccount: () => Effect.succeed(true),
-    ownsCategory: () => Effect.succeed(true),
-  };
-  const savingsRepository: typeof SavingsRepository.Service = {
-    list: () => {
-      calls++;
-      return Effect.succeed(exists ? [goal] : []);
-    },
-    create: () => {
-      calls++;
-      return Effect.succeed(goal);
-    },
-    update: () => {
-      calls++;
-      return Effect.succeed(exists ? goal : null);
-    },
-    delete: () => {
-      calls++;
-      return Effect.succeed(exists);
-    },
-    ownsAccount: () => Effect.succeed(true),
-    adjust: (_user, _id, amount, direction) => {
-      calls++;
-      if (direction === "withdraw") return Effect.succeed(null);
-      goal = { ...goal, current_amount: amount };
-      return Effect.succeed(goal);
-    },
   };
   const run = ((
     data: { user: typeof user | null },
     program: Effect.Effect<
       unknown,
       unknown,
-      CurrentUser | BudgetRepository | SavingsRepository
+      CurrentUser | BudgetRepository
     >,
   ) =>
     data.user
       ? program.pipe(
           Effect.provideService(CurrentUser, data.user),
           Effect.provideService(BudgetRepository, budgetRepository),
-          Effect.provideService(SavingsRepository, savingsRepository),
         )
       : Effect.fail(new UnauthorizedError())) as typeof runProtected;
   const app = express();
@@ -111,7 +69,6 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     next();
   });
   app.use("/budgets", createBudgetRouter(run));
-  app.use("/savings", createSavingsRouter(run));
   app.use(errorMiddleware);
   const server = app.listen(0, "127.0.0.1");
   try {
@@ -134,12 +91,13 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       };
     };
     for (const [path, body] of [
-      ["/budgets", { name: "Food", monthly_limit: "50" }],
-      ["/savings", { name: "Trip", account_id: id, target_amount: "100" }],
+      ["/budgets", { name: "Food", limit: "50", period: "monthly" }],
+      ["/budgets", { name: "Trip", limit: "100", direction: "saving" }],
     ] as const) {
       const created = await request(path, "POST", body);
       assert.equal(created.status, 200);
       assert.equal(created.body.id, id);
+      assert.equal(created.body.current, "10.00");
       assert.equal("user_id" in created.body, false);
       const updated = await request(`${path}/${id}`, "PATCH", {
         name: "Updated",
@@ -154,30 +112,19 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       );
       assert.equal(calls, before);
     }
-    const contributed = await request(`/savings/${id}/contributions`, "POST", {
-      amount: "0.10",
-      direction: "deposit",
-    });
-    assert.equal(contributed.status, 200);
-    assert.equal(contributed.body.current_amount, "0.10");
-    const withdrawn = await request(`/savings/${id}/contributions`, "POST", {
-      amount: "100",
-      direction: "withdraw",
-    });
-    assert.equal(withdrawn.status, 400);
     const before = calls;
     assert.equal(
       (
         await request("/budgets", "POST", {
           name: "Food",
-          monthly_limit: "1e3",
+          limit: "1e3",
         })
       ).status,
       400,
     );
     assert.equal(calls, before);
     exists = false;
-    for (const path of ["/budgets", "/savings"])
+    for (const path of ["/budgets"])
       for (const method of ["GET", "PATCH", "DELETE"])
         assert.equal(
           (

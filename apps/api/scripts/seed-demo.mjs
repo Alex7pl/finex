@@ -151,21 +151,30 @@ try {
           [['savings', 15000, 'Pending']], null, 'daily');
       }
     }
-    for (const [key, name, limit, category, type] of [
-      ['groceries', 'Supermercado', 35000, 'groceries', null],
-      ['dining', 'Restaurantes (superado)', 12000, 'dining', null],
-      ['leisure', 'Ocio', 10000, 'leisure', null],
-      ['home', 'Vivienda', 100000, 'home', 'expense'],
-      ['travel', 'Viajes (sin gasto)', 25000, 'travel', null],
-      ['all', 'Gasto mensual total', 180000, null, null],
-    ]) await seed('budgets', key, {name:`Mock · ${name}`, monthly_limit:money(limit), category_id:categoryId(category), about_type:type});
-    for (const [key, name, current, target, account] of [
-      ['emergency', 'Fondo de emergencia', 600000, 1000000, 'savings'],
-      ['holiday', 'Vacaciones', 180000, 250000, 'savings'],
-      ['laptop', 'Portátil (completado)', 150000, 150000, 'savings'],
-      ['new', 'Nuevo objetivo', 0, 500000, 'daily'],
-      ['extra', 'Objetivo superado', 120000, 100000, 'savings'],
-    ]) await seed('savings', key, {name:`Mock · ${name}`, current_amount:money(current), target_amount:money(target), account_id:accountId(account)});
+    // Budgets count only the lines linked to them, so the demo expenses are linked by category here.
+    for (const [key, name, limit, category] of [
+      ['groceries', 'Supermercado', 35000, 'groceries'],
+      ['dining', 'Restaurantes (superado)', 12000, 'dining'],
+      ['leisure', 'Ocio', 10000, 'leisure'],
+      ['home', 'Vivienda', 100000, 'home'],
+      ['travel', 'Viajes (sin gasto)', 25000, 'travel'],
+    ]) {
+      const budgetId = await seed('budgets', key, {name:`Mock · ${name}`, direction:'spending', limit_amount:money(limit), period:'monthly'});
+      await tx`update transactions_splits s set budget_id=${budgetId} from transactions t
+        where t.id=s.transaction_id and t.id in ${tx(transactionIds)} and t.type='expense'
+          and t.category_id=${categoryId(category)} and s.budget_id is null`;
+    }
+    // Goals keep the ids they had in the old savings table so re-seeding a migrated database adds no duplicates.
+    for (const [key, name, target] of [
+      ['emergency', 'Fondo de emergencia', 1000000],
+      ['holiday', 'Vacaciones', 250000],
+      ['laptop', 'Portátil', 150000],
+      ['new', 'Nuevo objetivo', 500000],
+    ]) await tx`insert into budgets ${tx({id:id(`savings:${key}`), user_id:userId, name:`Mock · ${name}`,
+      direction:'saving', limit_amount:money(target), period:null})} on conflict (id) do nothing`;
+    await tx`update transactions_splits s set budget_id=${id('savings:emergency')} from transactions t
+      where t.id=s.transaction_id and t.id in ${tx(transactionIds)} and t.type='transfer'
+        and t.description='Mock · Aportación mensual a ahorros' and s.budget_id is null`;
     for (const [key, name, capital, interests, quota] of [
       ['loan', 'Préstamo personal', '3200.00', '160.00', '140.00'],
       ['installment', 'Compra a plazos', '540.00', null, '45.00'],
@@ -182,7 +191,7 @@ try {
     `;
     if (invalid.length) throw new Error('Seed validation failed; rolling back.');
     const counts = {};
-    for (const table of ['accounts', 'categories', 'transactions', 'budgets', 'savings', 'debts', 'incomes']) {
+    for (const table of ['accounts', 'categories', 'transactions', 'budgets', 'debts', 'incomes']) {
       const [row] = await tx`select count(*)::integer as count from ${tx(table)} where user_id=${userId}`;
       counts[table] = row.count;
     }
