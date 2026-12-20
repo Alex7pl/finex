@@ -11,5 +11,7 @@ export default [
     route("dashboard", "routes/dashboard.tsx"),
     route("accounts", "routes/accounts.tsx"),
     route("movements", "routes/movements.tsx"),
+    route("budgets", "routes/budgets.tsx"),
+    route("goals", "routes/goals.tsx"),
   ]),
 ] satisfies RouteConfig;
