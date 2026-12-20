@@ -53,7 +53,7 @@ const apiMessages: Record<MovementsIntent, Partial<Record<number, string>>> = {
 };
 
 /* Reenvía las cookies renovadas en la primera llamada a la siguiente. */
-function forwardCookies(request: Request, headers: Headers) {
+export function forwardCookies(request: Request, headers: Headers) {
   const cookies = headers.getSetCookie();
   if (!cookies.length) return request;
   const forwarded = new Headers(request.headers);

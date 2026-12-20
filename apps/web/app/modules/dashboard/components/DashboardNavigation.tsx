@@ -1,4 +1,6 @@
 import {
+  BankIcon,
+  HandCoinsIcon,
   PiggyBankIcon,
   ReceiptIcon,
   SquaresFourIcon,
@@ -15,7 +17,9 @@ export type NavigationSection =
   | "accounts"
   | "movements"
   | "budgets"
-  | "goals";
+  | "goals"
+  | "incomes"
+  | "debts";
 
 const navItems = [
   { label: "Resumen", icon: SquaresFourIcon, to: "/dashboard", section: "summary" },
@@ -23,6 +27,11 @@ const navItems = [
   { label: "Movimientos", icon: ReceiptIcon, to: "/movements", section: "movements" },
   { label: "Presupuestos", icon: TargetIcon, to: "/budgets", section: "budgets" },
   { label: "Objetivos", icon: PiggyBankIcon, to: "/goals", section: "goals" },
+];
+/* Lo que se repite cada mes: entra o sale sin que tengas que apuntarlo de cero. */
+const monthlyItems = [
+  { label: "Ingresos fijos", icon: HandCoinsIcon, to: "/incomes", section: "incomes" },
+  { label: "Deudas", icon: BankIcon, to: "/debts", section: "debts" },
 ];
 
 const mobileItems = [
@@ -127,6 +136,22 @@ export function DashboardSidebar({
   onOpenProfile: () => void;
   current?: NavigationSection;
 }) {
+  const item = ({ label, icon: Icon, to, section }: (typeof navItems)[number]) => {
+    const active = section === current;
+    return (
+      <Link
+        key={label}
+        to={to}
+        onClick={onClose}
+        aria-current={active ? "page" : undefined}
+        className={`flex min-h-11 items-center gap-3 px-3 text-sm ${fluid} ${active ? activeItem : idleItem}`}
+      >
+        <Icon size={18} weight="light" aria-hidden="true" />
+        <span className="flex-1">{label}</span>
+        {active ? <span aria-hidden="true" className="light-node size-1.5" /> : null}
+      </Link>
+    );
+  };
   return (
     <>
       {open ? (
@@ -161,24 +186,11 @@ export function DashboardSidebar({
           aria-label="Navegación principal"
           className="flex flex-col gap-0.5"
         >
-          {navItems.map(({ label, icon: Icon, to, section }) => {
-            const active = section === current;
-            return (
-              <Link
-                key={label}
-                to={to}
-                onClick={onClose}
-                aria-current={active ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 px-3 text-sm ${fluid} ${active ? activeItem : idleItem}`}
-              >
-                <Icon size={18} weight="light" aria-hidden="true" />
-                <span className="flex-1">{label}</span>
-                {active ? (
-                  <span aria-hidden="true" className="light-node size-1.5" />
-                ) : null}
-              </Link>
-            );
-          })}
+          {navItems.map(item)}
+          <p className="mt-3.5 px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-gold">
+            Cada mes
+          </p>
+          {monthlyItems.map(item)}
         </nav>
         <div className="mt-auto flex flex-col gap-1 text-[13px]">
           <PlanCard />
