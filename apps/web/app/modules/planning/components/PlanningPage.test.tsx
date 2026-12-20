@@ -4,12 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { dashboardFixture } from "../../dashboard/dashboard.fixtures.test-support.js";
 import {
+  budget,
+  dailyHistory,
   emergency,
   emergencyHistory,
   groceries,
   groceriesHistory,
   laptop,
   leisure,
+  monthlyHistory,
   today,
 } from "../planning.fixtures.test-support.js";
 import type { PlanningData } from "../planning.types.js";
@@ -44,11 +47,12 @@ const has = (html: string, expected: string[]) => {
   for (const text of expected) assert.ok(html.includes(text), text);
 };
 
-test("Goals page: cards, summary and Objetivos as current", () => {
-  const html = render(page({}));
+test("Goals page: cards, summary, selected detail with its figures, and Objetivos as current", () => {
+  const html = render(page({ movements: dashboardFixture.transactions.items.slice(0, 1) }));
   has(html, [
     "2 objetivos",
     "Ahorrado en total",
+    "· desde mar 2026",
     "5710,00 €",
     "Fondo de emergencia",
     "Portátil nuevo",
@@ -56,14 +60,25 @@ test("Goals page: cards, summary and Objetivos as current", () => {
     "de 10.000,00 € · 42,1 %",
     "Faltan 5790,00 €",
     "Objetivo completado",
+    "Evolución del ahorro",
+    "421 €/mes",
+    "feb 2028",
+    "Hitos",
+    "Aportaciones por mes",
+    "Últimas aportaciones",
+    `href="/movements?budget=${emergency.id}"`,
+    // Every chart point says its date and amount without a pointer.
+    'aria-label="dic 2026: +400,00 € · total 4210,00 €"',
   ]);
   assert.match(html, /<a(?=[^>]*href="\/goals")(?=[^>]*aria-current="page")/);
   // The selected card links to itself and is marked; the other one is not.
   assert.match(html, new RegExp(`<a(?=[^>]*selected=${emergency.id})(?=[^>]*aria-current="true")`));
   assert.doesNotMatch(html, new RegExp(`<a(?=[^>]*selected=${laptop.id})(?=[^>]*aria-current="true")`));
+  assert.ok(!html.includes("Nada registrado todavía."));
+  assert.ok(!html.includes("Ritmo ideal"));
 });
 
-test("Budgets page: draining cards and risk states in words", () => {
+test("Budgets page: draining cards, risk states in words, pace and previous periods", () => {
   const html = render(
     page({
       direction: "spending",
@@ -83,21 +98,56 @@ test("Budgets page: draining cards and risk states in words", () => {
     "−21,39 €",
     "por encima de 120,00 €",
     "Bajo control",
+    "· Mensual · día 20 de 31",
+    "Evolución del gasto",
+    "Ritmo ideal",
+    "9,57 €",
+    "+43,75 €",
+    "487,82 €",
+    "superaría el límite en 67,82 €",
+    "Te pasaste del límite en 1 de los últimos 6 periodos.",
+    "Nada registrado todavía.",
   ]);
   assert.match(html, /<a(?=[^>]*href="\/budgets")(?=[^>]*aria-current="page")/);
+  assert.ok(!html.includes("Hitos"));
 });
 
 test("filters keep the summary of everything and show only what matches", () => {
-  const html = render(page({ status: "b", selected: laptop.id }));
-  has(html, ["5710,00 €", 'href="/goals?status=a&amp;selected=']);
+  const html = render(page({ status: "b", selected: laptop.id, history: monthlyHistory(laptop, "2026-08", [150000]) }));
+  has(html, ["5710,00 €", "Completado en", 'href="/goals?status=a&amp;selected='] );
   // Only the completed goal has a card; the other still counts in the summary.
   assert.ok(!html.includes(`selected=${emergency.id}`));
   assert.match(html, /<a(?=[^>]*href="\/goals\?status=b)(?=[^>]*aria-current="true")/);
 });
 
-test("empty states: first visit and nothing under a filter", () => {
+test("empty states: first visit, nothing under a filter, and nothing recorded yet", () => {
   const first = render(page({ items: [], selected: null, history: null }));
   has(first, ["0 objetivos", "0,00 €", "Aún no tienes objetivos."]);
+  assert.ok(!first.includes('id="detalle"'));
+
   const none = render(page({ status: "b", items: [emergency], selected: null, history: null }));
   has(none, ["No hay objetivos que mostrar con este filtro."]);
+
+  const fresh = budget(20, "Coche", "saving", 800000, 0);
+  const blank = render(page({ items: [fresh], selected: fresh.id, history: monthlyHistory(fresh, "2026-12", []) }));
+  has(blank, ["Aún no hay movimientos.", "Nada registrado todavía.", "haz tu primera aportación"]);
+});
+
+test("a cap that never resets shows its curve without pace, allowance or forecast", () => {
+  const cap = budget(21, "Reforma", "spending", 500000, 120000, { period: null, period_start: null, period_end: null });
+  const html = render(
+    page({ direction: "spending", items: [cap], selected: cap.id, history: monthlyHistory(cap, "2026-11", [70000, 50000]) }),
+  );
+  has(html, ["Reforma", "Gasto medio", "Evolución del gasto"]);
+  for (const absent of ["Ritmo ideal", "Disponible por día", "Previsión", "día 20 de"])
+    assert.ok(!html.includes(absent), absent);
+  // And a goal with a period keeps its chart but no milestones.
+  const goal = budget(22, "Ahorro del mes", "saving", 50000, 20000, {
+    period: "monthly",
+    period_start: "2026-12-01",
+    period_end: "2026-12-31",
+  });
+  const periodic = render(page({ items: [goal], selected: goal.id, history: dailyHistory(goal, [[6, 20000]]) }));
+  has(periodic, ["Ahorro del mes", "Evolución del ahorro"]);
+  assert.ok(!periodic.includes("Hitos"));
 });

@@ -1,5 +1,5 @@
 import { ListIcon } from "@phosphor-icons/react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { LevelOrb, PaintDefs } from "@/components/art/Paint.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
@@ -18,6 +18,7 @@ import {
   planningSummary,
 } from "../planning.metrics.js";
 import type { PlanningData, PlanningStatus } from "../planning.types.js";
+import { PlanningDetail } from "./PlanningDetail.js";
 
 const segmentColors = ["#24505a", "#b38a4e", "#a9502c", "#15313a", "#7a5a2a", "#8c8269"];
 const cell =
@@ -47,6 +48,21 @@ export function PlanningPage({ data }: { data: PlanningData }) {
     }))
     .filter((segment) => segment.share > 0);
 
+  // On a phone the detail sits below the shelf: bring it into view after choosing a card.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const previous = useRef(data.selected);
+  useEffect(() => {
+    if (previous.current === data.selected) return;
+    previous.current = data.selected;
+    const node = detailRef.current;
+    if (node && node.getBoundingClientRect().top > window.innerHeight * 0.75)
+      node.scrollIntoView({
+        block: "start",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
+  }, [data.selected]);
 
   return (
     <div className="relative min-h-screen bg-canvas font-sans text-ink">
@@ -159,7 +175,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
               </nav>
             </div>
 
-            <div>
+            <div ref={detailRef} className="scroll-mt-4">
               <ul className="polyptych grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))]">
                 {visible.map((budget) => {
                   const card = planningCard(budget, today);
@@ -213,7 +229,15 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   );
                 })}
               </ul>
-              {visible.length ? null : (
+              {selected && data.history ? (
+                <PlanningDetail
+                  budget={selected}
+                  card={planningCard(selected, today)}
+                  history={data.history}
+                  movements={data.movements}
+                  today={today}
+                />
+              ) : (
                 <p className="-mt-px border border-[#d3c8b3] bg-ivory-soft p-6 text-sm text-ink-muted">
                   {items.length ? copy.emptyFilter : copy.empty}
                 </p>
