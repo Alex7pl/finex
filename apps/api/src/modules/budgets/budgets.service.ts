@@ -10,6 +10,7 @@ import {
 import { cents, money, progress } from "@/shared/money.js";
 import {
   currentMonth,
+  historyQuery,
   invalid,
   listQuery,
   name,
@@ -35,9 +36,11 @@ const write = ({ limit, ...rest }: { limit?: string } & Partial<BudgetWrite>) =>
   ...rest,
   ...(limit === undefined ? {} : { limit_amount: limit }),
 });
+// Lines are signed (expenses negative): a cap reports what was spent, a goal what was reached.
+const signOf = (row: Pick<BudgetSummary, "direction">) =>
+  row.direction === "spending" ? -1n : 1n;
 export function budgetDto(row: BudgetSummary, month: string) {
-  // Lines are signed (expenses negative): a cap reports what was spent, a goal what was reached.
-  const sign = row.direction === "spending" ? -1n : 1n;
+  const sign = signOf(row);
   const limit = cents(row.limit_amount),
     current = sign * cents(row.net);
   return {
@@ -47,6 +50,8 @@ export function budgetDto(row: BudgetSummary, month: string) {
     limit: row.limit_amount,
     period: row.period,
     month,
+    period_start: row.period_start,
+    period_end: row.period_end,
     current: money(current),
     pending: money(sign * cents(row.pending_net)),
     remaining: money(limit > current ? limit - current : 0n),
@@ -71,6 +76,31 @@ export function listBudgets(raw: unknown, rawId?: unknown) {
     return id
       ? budgetDto(rows[0]!, month)
       : { items: rows.map((r) => budgetDto(r, month)), month };
+  });
+}
+export function budgetHistory(rawId: unknown, raw: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const repo = yield* BudgetRepository;
+    const id = yield* parse(z.uuid(), rawId);
+    const query = yield* parse(historyQuery, raw);
+    const month = query.month ?? currentMonth();
+    const [row] = yield* repo.list(user.id, { month, id });
+    if (!row) return yield* Effect.fail(new BudgetNotFound({ id }));
+    const rows = yield* repo.history(user.id, { id, month, periods: query.periods });
+    const amount = (value: string) => money(signOf(row) * cents(value));
+    return {
+      id,
+      granularity: row.period ? ("day" as const) : ("month" as const),
+      period_start: row.period_start,
+      period_end: row.period_end,
+      points: rows
+        .filter((r) => r.kind === "point")
+        .map((r) => ({ date: r.start, amount: amount(r.amount) })),
+      previous: rows
+        .filter((r) => r.kind === "previous")
+        .map((r) => ({ start: r.start, end: r.end!, amount: amount(r.amount) })),
+    };
   });
 }
 export function createBudget(raw: unknown) {

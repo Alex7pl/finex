@@ -21,6 +21,9 @@ export const BudgetDto = Schema.Struct({
   limit: Schema.String,
   period: Schema.NullOr(BudgetPeriod),
   month: Schema.String,
+  /** First and last day (Europe/Madrid) of the period containing `month`; null when it never resets. */
+  period_start: Schema.NullOr(Schema.String),
+  period_end: Schema.NullOr(Schema.String),
   current: Schema.String,
   pending: Schema.String,
   remaining: Schema.String,
@@ -30,6 +33,25 @@ export const BudgetDto = Schema.Struct({
   updated_at: Schema.String,
 });
 export type BudgetDto = typeof BudgetDto.Type;
+
+/** Net amount per day (`YYYY-MM-DD`, within the period) or per month (`YYYY-MM`, every date), only where there are completed linked lines; `previous` are the periods before the current one, oldest first. */
+export const BudgetHistory = Schema.Struct({
+  id: Schema.UUID,
+  granularity: Schema.Literal("day", "month"),
+  period_start: Schema.NullOr(Schema.String),
+  period_end: Schema.NullOr(Schema.String),
+  points: Schema.Array(
+    Schema.Struct({ date: Schema.String, amount: Schema.String }),
+  ),
+  previous: Schema.Array(
+    Schema.Struct({
+      start: Schema.String,
+      end: Schema.String,
+      amount: Schema.String,
+    }),
+  ),
+});
+export type BudgetHistory = typeof BudgetHistory.Type;
 
 export const BudgetList = Schema.Struct({
   items: Schema.Array(BudgetDto),

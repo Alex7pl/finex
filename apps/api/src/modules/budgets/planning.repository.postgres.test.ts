@@ -125,6 +125,55 @@ test(
         assert.equal(dto.exceeded, "5.80");
         assert.equal(dto.direction, "saving");
       });
+      const history = (budget: string, month: string, periods = 6, owner = user) =>
+        Effect.runPromise(repo.history(owner, { id: budget, month, periods }));
+      const sum = (rows: { amount: string }[]) =>
+        rows.reduce((total, r) => total + Math.round(Number(r.amount) * 100), 0);
+      await t.test("period bounds follow the window of the requested month", async () => {
+        const month = await one(monthly.id, "2026-12");
+        assert.deepEqual([month.period_start, month.period_end], ["2026-12-01", "2026-12-31"]);
+        const quarter = await one(quarterly.id, "2026-11");
+        assert.deepEqual([quarter.period_start, quarter.period_end], ["2026-10-01", "2026-12-31"]);
+        const never = await one(goal.id, "2026-10");
+        assert.deepEqual([never.period_start, never.period_end], [null, null]);
+      });
+      await t.test("history of a periodic cap is daily, windowed and adds up to current", async () => {
+        const rows = await history(monthly.id, "2026-10", 2);
+        const points = rows.filter((r) => r.kind === "point");
+        // 30 Sep 22:00Z is 1 October in Madrid; pending, unlinked and foreign lines are left out.
+        assert.deepEqual(
+          points.map((r) => [r.start, r.amount]),
+          [["2026-10-01", "-0.01"], ["2026-10-19", "-0.30"]],
+        );
+        assert.equal(sum(points), -31);
+        assert.deepEqual(
+          rows.filter((r) => r.kind === "previous").map((r) => [r.start, r.end, r.amount]),
+          [["2026-08-01", "2026-08-31", "0"], ["2026-09-01", "2026-09-30", "0"]],
+        );
+        // 31 Oct 23:00Z lands on 1 November in Madrid, and October becomes a previous period.
+        const november = await history(monthly.id, "2026-11", 1);
+        assert.deepEqual(
+          november.map((r) => [r.kind, r.start, r.amount]),
+          [["point", "2026-11-01", "-100.00"], ["previous", "2026-10-01", "-0.31"]],
+        );
+        assert.equal((await history(monthly.id, "2026-10", 0)).some((r) => r.kind === "previous"), false);
+      });
+      await t.test("history of a quarterly cap goes back by quarters", async () => {
+        const rows = await history(quarterly.id, "2026-11", 1);
+        assert.deepEqual(
+          rows.map((r) => [r.kind, r.start, r.end, r.amount]),
+          [["point", "2026-10-05", null, "-0.80"], ["previous", "2026-07-01", "2026-09-30", "-7.00"]],
+        );
+      });
+      await t.test("history of a goal without period is monthly, complete and has no previous periods", async () => {
+        const rows = await history(goal.id, "2026-10");
+        assert.deepEqual(
+          rows.map((r) => [r.kind, r.start, r.amount]),
+          [["point", "2025-03", "3.00"], ["point", "2026-10", "3.80"]],
+        );
+        assert.equal(sum(rows), 680);
+        assert.deepEqual(await history(goal.id, "2026-10", 6, other), []);
+      });
       await t.test("direction filter, ownership, update and delete", async () => {
         const goals = await Effect.runPromise(
           repo.list(user, { month: "2026-10", direction: "saving" }),

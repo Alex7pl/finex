@@ -7,7 +7,20 @@ export type BudgetWrite = Pick<
   "name" | "direction" | "limit_amount" | "period"
 >;
 /** `net` and `pending_net` are signed sums of linked lines: expenses negative, income and transfers positive. */
-export type BudgetSummary = BudgetRow & { net: string; pending_net: string };
+export type BudgetSummary = BudgetRow & {
+  net: string;
+  pending_net: string;
+  /** First and last day (Europe/Madrid) of the period containing the requested month; null without a period. */
+  period_start: string | null;
+  period_end: string | null;
+};
+/** A `point` is one day or month with linked lines (`end` null); a `previous` is one earlier period. Amounts are signed like `net`. */
+export type BudgetHistoryRow = {
+  kind: "point" | "previous";
+  start: string;
+  end: string | null;
+  amount: string;
+};
 export type BudgetListFilters = {
   month: string;
   accountId?: string;
@@ -21,6 +34,10 @@ export class BudgetRepository extends Context.Tag("BudgetRepository")<
       user: string,
       filters: BudgetListFilters,
     ) => Effect.Effect<BudgetSummary[], DatabaseError>;
+    history: (
+      user: string,
+      filters: { id: string; month: string; periods: number },
+    ) => Effect.Effect<BudgetHistoryRow[], DatabaseError>;
     create: (
       user: string,
       data: BudgetWrite,

@@ -172,9 +172,14 @@ try {
       ['new', 'Nuevo objetivo', 500000],
     ]) await tx`insert into budgets ${tx({id:id(`savings:${key}`), user_id:userId, name:`Mock · ${name}`,
       direction:'saving', limit_amount:money(target), period:null})} on conflict (id) do nothing`;
-    await tx`update transactions_splits s set budget_id=${id('savings:emergency')} from transactions t
-      where t.id=s.transaction_id and t.id in ${tx(transactionIds)} and t.type='transfer'
-        and t.description='Mock · Aportación mensual a ahorros' and s.budget_id is null`;
+    // One goal in progress with a long history, one slower, and one already past its target.
+    for (const [key, type, description] of [
+      ['emergency', 'transfer', 'Aportación mensual a ahorros'],
+      ['holiday', 'transfer', 'Retirada de efectivo'],
+      ['laptop', 'income', 'Proyecto de diseño'],
+    ]) await tx`update transactions_splits s set budget_id=${id(`savings:${key}`)} from transactions t
+      where t.id=s.transaction_id and t.id in ${tx(transactionIds)} and t.type=${type}
+        and t.description=${`Mock · ${description}`} and s.budget_id is null`;
     for (const [key, name, capital, interests, quota] of [
       ['loan', 'Préstamo personal', '3200.00', '160.00', '140.00'],
       ['installment', 'Compra a plazos', '540.00', null, '45.00'],

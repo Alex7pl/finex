@@ -14,6 +14,14 @@ export const listQuery = z.strictObject({
   accountId: z.uuid().optional(),
   direction: z.enum(["spending", "saving"]).optional(),
 });
+export const historyQuery = z.strictObject({
+  month: monthSchema.optional(),
+  periods: z
+    .string()
+    .regex(/^(\d|1\d|2[0-4])$/)
+    .transform(Number)
+    .default(6),
+});
 export const name = z.string().trim().min(1).max(200);
 export function invalid(message: string) {
   return new ValidationError({ message, issues: [] });

@@ -23,6 +23,8 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     period: "monthly",
     net: "-10.00",
     pending_net: "-2.00",
+    period_start: "2026-10-01",
+    period_end: "2026-10-31",
     created_at: new Date(),
     updated_at: new Date(),
   };
@@ -33,6 +35,11 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       calls++;
       return Effect.succeed(exists ? [budget] : []);
     },
+    history: () =>
+      Effect.succeed([
+        { kind: "point", start: "2026-10-03", end: null, amount: "-10.00" },
+        { kind: "previous", start: "2026-09-01", end: "2026-09-30", amount: "0" },
+      ]),
     create: () => {
       calls++;
       return Effect.succeed(budget);
@@ -112,6 +119,22 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       );
       assert.equal(calls, before);
     }
+    const history = await request(`/budgets/${id}/history?month=2026-10&periods=1`);
+    assert.equal(history.status, 200);
+    assert.deepEqual(history.body, {
+      id,
+      granularity: "day",
+      period_start: "2026-10-01",
+      period_end: "2026-10-31",
+      points: [{ date: "2026-10-03", amount: "10.00" }],
+      previous: [{ start: "2026-09-01", end: "2026-09-30", amount: "0.00" }],
+    });
+    for (const query of ["month=2026-13", "periods=25", "periods=-1", "unknown=1"])
+      assert.equal(
+        (await request(`/budgets/${id}/history?${query}`)).status,
+        400,
+        query,
+      );
     const before = calls;
     assert.equal(
       (
@@ -124,6 +147,8 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     );
     assert.equal(calls, before);
     exists = false;
+    // Someone else's budget and an unknown one look the same.
+    assert.equal((await request(`/budgets/${id}/history`)).status, 404);
     for (const path of ["/budgets"])
       for (const method of ["GET", "PATCH", "DELETE"])
         assert.equal(

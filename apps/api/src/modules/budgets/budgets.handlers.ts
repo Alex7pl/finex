@@ -3,6 +3,7 @@ import { requireAllowedOrigin } from "@/middleware/allowed-origin.middleware.js"
 import { makeHandler } from "@/middleware/make-handler.js";
 import { runProtected } from "@/runtime/run-request.js";
 import {
+  budgetHistory,
   createBudget,
   listBudgets,
   updateBudget,
@@ -17,6 +18,10 @@ export function createBudgetRouter(run = runProtected) {
   router.get(
     "/:id",
     makeHandler(run)((req) => listBudgets(req.query, req.params.id)),
+  );
+  router.get(
+    "/:id/history",
+    makeHandler(run)((req) => budgetHistory(req.params.id, req.query)),
   );
   router.post(
     "/",

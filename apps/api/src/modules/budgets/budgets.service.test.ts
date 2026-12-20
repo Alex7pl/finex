@@ -5,6 +5,7 @@ import { CurrentUser } from "@/runtime/request-context.js";
 import { BudgetRepository, type BudgetSummary } from "./budgets.repository.js";
 import {
   budgetDto,
+  budgetHistory,
   createBudget,
   listBudgets,
   updateBudget,
@@ -21,6 +22,8 @@ const row: BudgetSummary = {
   period: "monthly",
   net: "-0.10",
   pending_net: "-0.05",
+  period_start: "2026-10-01",
+  period_end: "2026-10-31",
   created_at: new Date(),
   updated_at: new Date(),
 };
@@ -30,6 +33,7 @@ const repository: typeof BudgetRepository.Service = {
     assert.match(month, /^\d{4}-\d{2}$/);
     return Effect.succeed([row]);
   },
+  history: () => Effect.succeed([]),
   create: () => Effect.succeed(row),
   update: () => Effect.succeed(row),
   delete: () => Effect.succeed(true),
@@ -57,9 +61,11 @@ test("budget uses exact cents and excludes pending from remaining/progress", () 
   );
   assert.equal(dto.current, "0.10");
   assert.equal(dto.pending, "0.05");
+  assert.equal(dto.period_start, "2026-10-01");
+  assert.equal(dto.period_end, "2026-10-31");
   // A goal reads the same lines with the opposite sign: income adds, expenses subtract.
   const goal = budgetDto(
-    { ...row, direction: "saving", period: null, net: "0.20", pending_net: "0.05" },
+    { ...row, direction: "saving", period: null, net: "0.20", pending_net: "0.05", period_start: null, period_end: null },
     "2026-10",
   );
   assert.equal(goal.current, "0.20");
@@ -127,4 +133,37 @@ test("budgets hide another owner's budget", async () => {
     if (result._tag === "Left")
       assert.equal(result.left._tag, "BudgetNotFound");
   }
+});
+
+test("history reports amounts with the sign of the budget and defaults to six periods", async () => {
+  let asked = -1;
+  const goal = { ...row, direction: "saving" as const, period: null, period_start: null, period_end: null };
+  const withHistory = (base: BudgetSummary): typeof BudgetRepository.Service => ({
+    ...repository,
+    list: () => Effect.succeed([base]),
+    history: (_user, { periods }) => {
+      asked = periods;
+      return Effect.succeed([
+        { kind: "point", start: "2026-10-03", end: null, amount: "-20.00" },
+        { kind: "previous", start: "2026-09-01", end: "2026-09-30", amount: "0" },
+      ]);
+    },
+  });
+  const cap = await run(budgetHistory(id, { month: "2026-10" }), withHistory(row));
+  assert.equal(asked, 6);
+  assert.deepEqual(cap._tag === "Right" && cap.right, {
+    id,
+    granularity: "day",
+    period_start: "2026-10-01",
+    period_end: "2026-10-31",
+    points: [{ date: "2026-10-03", amount: "20.00" }],
+    previous: [{ start: "2026-09-01", end: "2026-09-30", amount: "0.00" }],
+  });
+  // The same lines read as a goal: an expense takes away from what was reached.
+  const saved = await run(budgetHistory(id, { periods: "0" }), withHistory(goal));
+  assert.equal(asked, 0);
+  assert.partialDeepStrictEqual(saved._tag === "Right" && saved.right, {
+    granularity: "month",
+    points: [{ date: "2026-10-03", amount: "-20.00" }],
+  });
 });
