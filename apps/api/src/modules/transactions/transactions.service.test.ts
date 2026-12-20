@@ -77,7 +77,7 @@ test("assign categories enforces authenticated ownership, matching kind and tran
     created_at: "2026-10-19T00:00:00Z", updated_at: "2026-10-19T00:00:00Z" };
   const transaction = { id: user.id, type: "expense" as const, kind: "expense" as "income" | "expense" | "transfer",
     description: "Lunch", amount: "12.00", category_id: null, category: null,
-    created_at: category.created_at, updated_at: category.updated_at, debt_id: null, income_id: null,
+    created_at: category.created_at, updated_at: category.updated_at, debt_id: null, income_id: null, interest_amount: null,
     source: null, effects: [], state: "Completed" as const, is_internal_transfer: false, from_account: null, splits: [] };
   let writes = 0, found = true;
   const transactions: typeof TransactionRepository.Service = {

@@ -43,7 +43,7 @@ const dto = sql`jsonb_build_object(
     'created_at', to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
     'updated_at', to_char(c.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
     FROM categories c WHERE c.id = t.category_id AND c.user_id = t.user_id),
-  'description', t.description, 'amount', t.amount::text,
+  'description', t.description, 'amount', t.amount::text, 'interest_amount', t.interest_amount::text,
   'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
   'updated_at', to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
   'debt_id', t.debt_id, 'income_id', t.income_id,

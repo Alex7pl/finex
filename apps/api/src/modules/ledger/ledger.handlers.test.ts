@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
 import { Effect, Schema } from "effect";
-import { SourceDto, SourceNotFound } from "@finex/shared/ledger/ledger.schema.js";
+import { SourceDto, SourceHistory, SourceNotFound } from "@finex/shared/ledger/ledger.schema.js";
 import { UnauthorizedError } from "@finex/shared/errors.js";
 import { CurrentUser } from "@/runtime/request-context.js";
 import type { runProtected } from "@/runtime/run-request.js";
@@ -18,13 +18,17 @@ const user = { id: uuid, email: "user@test.dev" };
 
 test("source and movement HTTP writes preserve strict inputs, ownership context and response contracts", async () => {
   const calls: { method: string; data: unknown }[] = [];
+  const months: (string | undefined)[] = [];
   const source = { id: uuid, kind: "debt" as const, name: "Rent", amount: "850.00", account_id: uuid,
-    category_id: null, is_active: false, capital: null, interests: null, time_limit: null,
+    category_id: null, is_active: false, capital: null, interests: null, time_limit: null, payment_type: "installments" as const, interest_rate: null,
+    interest_total: null, interest_paid: null, installments_left: null, end_month: null, next_interest: null, payoff_amount: null,
+    month_accrued_amount: "0.00", month_settled_amount: "0.00",
     accrued_amount: "0.00", settled_amount: "0.00", pending_amount: "0.00", total_amount: null, remaining_amount: null,
     transaction_count: 0, created_at: "2026-10-28T00:00:00Z", updated_at: "2026-10-28T00:00:00Z" };
   const movement = { id: uuid, amount: "850.00", debt_id: uuid, income_id: null };
   const repo: typeof LedgerRepository.Service = {
-    list: (owner, kind) => { assert.equal(owner, uuid); return Effect.succeed([{ ...source, kind }]); },
+    list: (owner, kind, _id, month) => { assert.equal(owner, uuid); months.push(month); return Effect.succeed(kind === "debt" ? [{ ...source, kind }] : []); },
+    history: (owner, kind, id) => { assert.equal(owner, uuid); assert.equal(id, uuid); return Effect.succeed([{ month: "2026-12", accrued: "850.00", settled: "0.00", interest: "0.00" }]); },
     save: (owner, kind, data, id) => { assert.equal(owner, uuid); calls.push({ method: id ? "patch" : kind, data }); return Effect.succeed(uuid); },
     delete: () => Effect.fail(new SourceNotFound({ id: uuid })),
     accrue: (owner, kind, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: `accrue-${kind}`, data }); return Effect.succeed(uuid); },
@@ -82,6 +86,21 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
       ["PATCH", `/debts/${uuid}`, {}], ["POST", "/debts/not-a-uuid/accrue", {}],
     ] as const) assert.equal((await request(method, path, body)).status, 400);
     assert.equal(calls.length, before);
+    // A maturity debt has no quota; the list takes a month; history is per kind.
+    assert.equal((await request("POST", "/debts", { name: "Loan", account_id: uuid, payment_type: "maturity", capital: "6000", interest_rate: "2", time_limit: "2028-07-15T00:00:00Z" })).status, 200);
+    assert.equal((calls.at(-1)?.data as { amount: unknown }).amount, null);
+    const get = async (path: string) => { const response = await fetch(`http://127.0.0.1:${port}${path}`); return { status: response.status, body: await response.json() as Record<string, unknown> }; };
+    assert.equal((await get("/debts?month=2026-11")).status, 200);
+    assert.equal(months.at(-1), "2026-11");
+    assert.equal((await get("/debts?month=2026-13")).status, 400);
+    assert.equal((await get("/debts?year=2026")).status, 400);
+    const history = await get(`/debts/${uuid}/history`);
+    assert.equal(history.status, 200);
+    Schema.decodeUnknownSync(SourceHistory)(history.body);
+    assert.deepEqual(history.body, { id: uuid, points: [{ month: "2026-12", accrued: "850.00", settled: "0.00", interest: "0.00" }] });
+    // The fake repository owns no income with that id: asking for it through the other kind is not found.
+    assert.equal((await get(`/incomes/${uuid}/history`)).status, 404);
+    assert.equal((await get("/debts/not-a-uuid/history")).status, 400);
     const missing = await request("DELETE", `/debts/${uuid}`, {});
     assert.equal(missing.status, 404);
     assert.deepEqual(missing.body, { error: { code: "SourceNotFound", requestId: "ledger-test" } });

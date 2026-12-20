@@ -1,14 +1,20 @@
 import { Schema } from "effect";
 
-/** Amounts are decimal strings; interest is a total monetary amount, not a rate. */
+/**
+ * Amounts are decimal strings. `interests` is a total monetary amount; `interest_rate` is the annual nominal percentage.
+ * `amount` is null for a debt paid at maturity. The `month_*` amounts cover the requested month (Europe/Madrid).
+ * `remaining_amount` is the outstanding capital for an installment debt with a rate, and total minus settled otherwise.
+ */
 export const SourceDto = Schema.Struct({
   id: Schema.UUID,
   kind: Schema.Literal("debt", "income"),
   name: Schema.String,
   account_id: Schema.UUID,
   category_id: Schema.NullOr(Schema.UUID),
-  amount: Schema.String,
+  amount: Schema.NullOr(Schema.String),
   is_active: Schema.Boolean,
+  payment_type: Schema.NullOr(Schema.Literal("installments", "maturity")),
+  interest_rate: Schema.NullOr(Schema.String),
   capital: Schema.NullOr(Schema.String),
   interests: Schema.NullOr(Schema.String),
   time_limit: Schema.NullOr(Schema.String),
@@ -17,15 +23,32 @@ export const SourceDto = Schema.Struct({
   pending_amount: Schema.String,
   total_amount: Schema.NullOr(Schema.String),
   remaining_amount: Schema.NullOr(Schema.String),
+  interest_total: Schema.NullOr(Schema.String),
+  interest_paid: Schema.NullOr(Schema.String),
+  installments_left: Schema.NullOr(Schema.Number),
+  end_month: Schema.NullOr(Schema.String),
+  next_interest: Schema.NullOr(Schema.String),
+  payoff_amount: Schema.NullOr(Schema.String),
+  month_accrued_amount: Schema.String,
+  month_settled_amount: Schema.String,
   transaction_count: Schema.Number,
   created_at: Schema.String,
   updated_at: Schema.String,
 });
 export type SourceDto = typeof SourceDto.Type;
 export type SourceKind = SourceDto["kind"];
+/** One point per month with movements, oldest first; `interest` is the interest part of that month's movements. */
+export const SourceHistory = Schema.Struct({
+  id: Schema.UUID,
+  points: Schema.Array(Schema.Struct({
+    month: Schema.String, accrued: Schema.String, settled: Schema.String, interest: Schema.String,
+  })),
+});
+export type SourceHistory = typeof SourceHistory.Type;
 export type SourceWrite = {
-  name: string; account_id: string; category_id: string | null; amount: string;
+  name: string; account_id: string; category_id: string | null; amount: string | null;
   is_active: boolean; capital: string | null; interests: string | null; time_limit: string | null;
+  payment_type?: "installments" | "maturity"; interest_rate?: string | null;
 };
 /** `budget_id` counts the line towards a spending cap or savings goal. */
 export type SplitWrite = { account_id: string; amount: string; state: "Pending" | "Completed"; budget_id?: string | null };

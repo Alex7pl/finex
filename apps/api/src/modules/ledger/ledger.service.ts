@@ -5,16 +5,27 @@ import { SourceNotFound, type SourceKind } from "@finex/shared/ledger/ledger.sch
 import { TransactionRepository } from "../transactions/transactions.repository.js";
 import { invalid, parse } from "../budgets/planning.validation.js";
 import { LedgerRepository } from "./ledger.repository.js";
-import { accrualInput, createMovementInput, debtInput, debtPatch, incomeInput, incomePatch, settlementInput } from "./ledger.validation.js";
+import { accrualInput, createMovementInput, debtInput, debtPatch, incomeInput, incomePatch, settlementInput, sourceQuery } from "./ledger.validation.js";
 
-export function listSources(kind: SourceKind, rawId?: unknown) {
+export function listSources(kind: SourceKind, rawId?: unknown, rawQuery: unknown = {}) {
   return Effect.gen(function* () {
     const user = yield* CurrentUser;
     const repo = yield* LedgerRepository;
     const id = rawId === undefined ? undefined : yield* parse(z.uuid(), rawId);
-    const rows = yield* repo.list(user.id, kind, id);
+    const { month } = yield* parse(sourceQuery, rawQuery);
+    const rows = yield* repo.list(user.id, kind, id, month);
     if (id && !rows.length) return yield* Effect.fail(new SourceNotFound({ id }));
     return id ? rows[0]! : { items: rows };
+  });
+}
+/** Monthly history of one owned source of this kind. */
+export function sourceHistory(kind: SourceKind, rawId: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const repo = yield* LedgerRepository;
+    const id = yield* parse(z.uuid(), rawId);
+    if (!(yield* repo.list(user.id, kind, id)).length) return yield* Effect.fail(new SourceNotFound({ id }));
+    return { id, points: yield* repo.history(user.id, kind, id) };
   });
 }
 export function saveSource(kind: SourceKind, raw: unknown, rawId?: unknown) {

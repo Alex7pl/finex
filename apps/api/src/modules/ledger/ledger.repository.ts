@@ -1,11 +1,13 @@
 import { Context, Effect } from "effect";
-import type { SourceDto, SourceKind, SourceWrite, MovementWrite, TransferWrite, AccrualWrite, SplitWrite, SourceNotFound } from "@finex/shared/ledger/ledger.schema.js";
+import type { SourceDto, SourceHistory, SourceKind, SourceWrite, MovementWrite, TransferWrite, AccrualWrite, SplitWrite, SourceNotFound } from "@finex/shared/ledger/ledger.schema.js";
 import type { ValidationError } from "@finex/shared/errors.js";
 import type { TransactionNotFound } from "@finex/shared/transactions/transactions.errors.js";
 import type { DatabaseError } from "@/shared/errors.js";
 type Failure = DatabaseError | ValidationError | SourceNotFound | TransactionNotFound;
 export class LedgerRepository extends Context.Tag("LedgerRepository")<LedgerRepository, {
-  list: (user: string, kind: SourceKind, id?: string) => Effect.Effect<SourceDto[], Failure>;
+  /** `month` is `YYYY-MM` in Europe/Madrid and defaults to the current one. */
+  list: (user: string, kind: SourceKind, id?: string, month?: string) => Effect.Effect<SourceDto[], Failure>;
+  history: (user: string, kind: SourceKind, id: string) => Effect.Effect<SourceHistory["points"], Failure>;
   save: (user: string, kind: SourceKind, data: Partial<SourceWrite>, id?: string) => Effect.Effect<string, Failure>;
   delete: (user: string, kind: SourceKind, id: string) => Effect.Effect<void, Failure>;
   createMovement: (user: string, data: MovementWrite) => Effect.Effect<string, Failure>;

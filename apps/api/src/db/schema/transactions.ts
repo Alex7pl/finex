@@ -50,6 +50,9 @@ export const transactions = pgTable(
     debt_id: uuid("debt_id").references(() => debts.id, { onDelete: "set null", onUpdate: "cascade" }),
     income_id: uuid("income_id").references(() => incomes.id, { onDelete: "set null", onUpdate: "cascade" }),
 
+    // interest part of a payment on a debt with a rate, fixed when it is registered
+    interest_amount: moneyColumn("interest_amount"),
+
     ...timestampColumns,
   },
   (table) => [
@@ -61,6 +64,7 @@ export const transactions = pgTable(
     check("transactions_source_matches_type", sql`(${table.debt_id} IS NULL OR (${table.type} = 'expense' AND ${table.income_id} IS NULL)) AND (${table.income_id} IS NULL OR (${table.type} = 'income' AND ${table.debt_id} IS NULL))`),
     check("transactions_transfer_no_category", sql`${table.type} <> 'transfer' OR ${table.category_id} IS NULL`),
     check("transactions_amount_non_zero", sql`${table.amount} <> 0`),
+    check("transactions_interest_within_amount", sql`${table.interest_amount} IS NULL OR (${table.interest_amount} >= 0 AND ${table.interest_amount} <= abs(${table.amount}))`),
   ],
 );
 

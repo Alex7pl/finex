@@ -24,7 +24,7 @@ test("Postgres transaction listing, grouping, filters and ownership", {
         created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text,
         amount numeric(12,2), "from" uuid, category_id uuid, debt_id uuid, income_id uuid,
-        created_at timestamptz, updated_at timestamptz DEFAULT now());
+        created_at timestamptz, updated_at timestamptz DEFAULT now(), interest_amount numeric(12,2));
       CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid,
         account_id uuid, amount numeric(12,2), state text, budget_id uuid);
       CREATE TEMP TABLE budgets (id uuid PRIMARY KEY, user_id uuid, name text, direction text);

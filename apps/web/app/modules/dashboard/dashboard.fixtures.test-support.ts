@@ -92,6 +92,7 @@ export const dashboardFixture: DashboardData = {
         created_at: "2026-10-19T10:00:00Z",
         updated_at: "2026-10-19T10:00:00Z",
         debt_id: null,
+        interest_amount: null,
         income_id: null,
         source: null,
         balance_after: "1234.56",

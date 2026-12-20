@@ -40,6 +40,8 @@ export const TransactionDto = Schema.Struct({
   category_id: Schema.NullOr(Schema.UUID),
   category: Schema.NullOr(CategoryDto),
   amount: Schema.String,
+  /** How much of a debt payment was interest; null unless the debt has a rate. */
+  interest_amount: Schema.NullOr(Schema.String),
   created_at: Schema.String,
   updated_at: Schema.String,
   debt_id: Schema.NullOr(Schema.UUID),

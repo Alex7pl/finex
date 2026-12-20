@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cents } from "@/shared/money.js";
+import { monthAt, monthIndex } from "@finex/shared/ledger/debt-schedule.js";
+import { currentMonth } from "../budgets/planning.validation.js";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { Effect, Schema } from "effect";
@@ -21,10 +23,10 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
     await client.unsafe(`
       CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text);
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, kind text, name text, emoji text, color text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
-      CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), quota numeric(12,2), capital numeric(12,2), interests numeric(12,2), time_limit timestamptz, is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+      CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), quota numeric(12,2), capital numeric(12,2), interests numeric(12,2), time_limit timestamptz, is_active boolean, interest_rate numeric(5,2), payment_type text DEFAULT 'installments', created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), amount numeric(12,2), is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE budgets (id uuid PRIMARY KEY, user_id uuid, name text, direction text);
-      CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text, category_id uuid, amount numeric(12,2), "from" uuid, debt_id uuid REFERENCES debts(id) ON DELETE SET NULL, income_id uuid REFERENCES incomes(id) ON DELETE SET NULL, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+      CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text, category_id uuid, amount numeric(12,2), "from" uuid, debt_id uuid REFERENCES debts(id) ON DELETE SET NULL, income_id uuid REFERENCES incomes(id) ON DELETE SET NULL, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), interest_amount numeric(12,2));
       CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid REFERENCES transactions(id) ON DELETE CASCADE, account_id uuid REFERENCES accounts(id), amount numeric(12,2), state text, budget_id uuid REFERENCES budgets(id) ON DELETE SET NULL);
     `);
     const cap = id(50), goal = id(51), foreignGoal = id(52);
@@ -173,6 +175,96 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       await rejected(repo.settle(user, movement, [{ account_id: a, amount: "1", state: "Completed", budget_id: foreignGoal }]));
       await client`DELETE FROM budgets WHERE id = ${cap}`;
       assert.deepEqual(await names(), [["0.30", "Completed", "Trip"], ["0.70", "Completed", null]]);
+    });
+    const one = async (kind: "debt" | "income", source: string, month?: string) =>
+      Schema.decodeUnknownSync(SourceDto)((await run(repo.list(user, kind, source, month)))[0]);
+    const completed = (amount: string) => ({ amount, splits: [{ account_id: a, amount, state: "Completed" as const }] });
+    // Moves every movement of a source registered this month into an earlier one.
+    const backdate = (source: string, months: number) => client`UPDATE transactions
+      SET created_at = date_trunc('month', now() AT TIME ZONE 'Europe/Madrid') - make_interval(months => ${months}) + interval '14 days'
+      WHERE debt_id = ${source} AND to_char(created_at AT TIME ZONE 'Europe/Madrid', 'YYYY-MM') = ${currentMonth()}`;
+    const month = currentMonth(), loan = { ...base, category_id: expense };
+    await t.test("a rate fixes the interest part of each payment; changing it leaves past payments alone", async () => {
+      await rejected(repo.save(user, "debt", { ...loan, amount: "50.00", capital: "10000", interest_rate: "6" }));
+      const debt = await run(repo.save(user, "debt", { ...loan, amount: "500.00", capital: "10000", interest_rate: "6" }));
+      const pay = async (input = {}) => (await run(transactions.findById(user, await run(repo.accrue(user, "debt", debt, input)))))!;
+      assert.equal((await pay()).interest_amount, "50.00");
+      assert.equal((await one("debt", debt)).remaining_amount, "9550.00");
+      // A second payment in the same month carries no interest: all of it lowers the capital.
+      const extra = await pay({ amount: "1000.00" });
+      assert.deepEqual([extra.interest_amount, (await one("debt", debt)).remaining_amount], ["0.00", "8550.00"]);
+      await backdate(debt, 1);
+      assert.equal((await pay()).interest_amount, "42.75");
+      let data = await one("debt", debt);
+      assert.deepEqual([data.remaining_amount, data.interest_paid, data.accrued_amount, data.interest_rate, data.payment_type],
+        ["8092.75", "92.75", "2000.00", "6.00", "installments"]);
+      await run(repo.save(user, "debt", { interest_rate: "3" }, debt));
+      data = await one("debt", debt);
+      assert.deepEqual([data.remaining_amount, data.interest_paid, data.next_interest], ["8092.75", "92.75", "20.23"]);
+      await backdate(debt, 1);
+      assert.equal((await pay()).interest_amount, "20.23");
+      assert.equal((await one("debt", debt)).remaining_amount, "7612.98");
+    });
+    await t.test("a rate debt projects its installments and cannot be paid past what settles it", async () => {
+      const debt = await run(repo.save(user, "debt", { ...loan, amount: "400.00", capital: "1200", interest_rate: "12" }));
+      const data = await one("debt", debt);
+      assert.deepEqual([data.installments_left, data.interest_total, data.total_amount, data.end_month, data.next_interest, data.payoff_amount],
+        [4, "24.56", "1224.56", monthAt(monthIndex(month) + 3), "12.00", "1212.00"]);
+      const last = await run(repo.save(user, "debt", { ...loan, amount: "500.00", capital: "300", interest_rate: "6" }));
+      await rejected(repo.accrue(user, "debt", last, { amount: "400.00" }));
+      const movement = await run(transactions.findById(user, await run(repo.accrue(user, "debt", last, {}))));
+      assert.deepEqual([movement?.amount, movement?.interest_amount], ["301.50", "1.50"]);
+      const settled = await one("debt", last);
+      assert.deepEqual([settled.remaining_amount, settled.installments_left, settled.end_month, settled.payoff_amount], ["0.00", 0, null, "0.00"]);
+      await rejected(repo.accrue(user, "debt", last, {}));
+    });
+    await t.test("a debt at maturity compounds until its due date and takes payments in advance", async () => {
+      await rejected(repo.save(user, "debt", { ...loan, amount: null, payment_type: "maturity", capital: "6000" }));
+      await rejected(repo.save(user, "debt", { ...loan, payment_type: "maturity", capital: "6000", time_limit: "2028-07-15T10:00:00Z" }));
+      const debt = await run(repo.save(user, "debt", { ...loan, amount: null, payment_type: "maturity", capital: "6000", interest_rate: "2", time_limit: "2028-07-15T10:00:00Z" }));
+      await client`UPDATE debts SET created_at = '2025-07-15T10:00:00Z' WHERE id = ${debt}`;
+      let data = await one("debt", debt);
+      assert.deepEqual([data.amount, data.payment_type, data.total_amount, data.interest_total, data.end_month, data.installments_left, data.next_interest],
+        [null, "maturity", "6367.25", "367.25", "2028-07", 1, null]);
+      await run(repo.accrue(user, "debt", debt, completed("1000.00")));
+      data = await one("debt", debt);
+      assert.deepEqual([data.remaining_amount, data.installments_left, data.payoff_amount], ["5367.25", 1, "5367.25"]);
+      await rejected(repo.accrue(user, "debt", debt, { amount: "5367.26" }));
+      // Without an amount it takes everything that is left.
+      const rest = await run(transactions.findById(user, await run(repo.accrue(user, "debt", debt, {}))));
+      assert.deepEqual([rest?.amount, rest?.interest_amount], ["5367.25", null]);
+      const plain = await run(repo.save(user, "debt", { ...loan, amount: null, payment_type: "maturity", capital: "2000", time_limit: "2028-07-15T10:00:00Z" }));
+      assert.equal((await one("debt", plain)).total_amount, "2000.00");
+    });
+    await t.test("sources report what a month moved and their monthly history", async () => {
+      const source = await run(repo.save(user, "income", { name: "Salary", amount: "2140", account_id: a, category_id: income, is_active: true }));
+      const [october, november, december, madridJanuary] = [
+        await run(repo.accrue(user, "income", source, completed("2140.00"))), await run(repo.accrue(user, "income", source, completed("3980.00"))),
+        await run(repo.accrue(user, "income", source, {})), await run(repo.accrue(user, "income", source, completed("10.00")))];
+      // 23:30 UTC on 31 December is already 1 January in Madrid.
+      for (const [movement, at] of [[october, "2026-10-28T10:00:00Z"], [november, "2026-11-28T10:00:00Z"], [december, "2026-12-28T10:00:00Z"], [madridJanuary, "2026-12-31T23:30:00Z"]] as const) {
+        await client`UPDATE transactions SET created_at = ${at} WHERE id = ${movement}`;
+      }
+      const figures = async (at: string) => { const d = await one("income", source, at); return [d.month_accrued_amount, d.month_settled_amount, d.accrued_amount, d.pending_amount, d.total_amount]; };
+      assert.deepEqual(await figures("2026-11"), ["3980.00", "3980.00", "8270.00", "2140.00", null]);
+      assert.deepEqual(await figures("2026-12"), ["2140.00", "0.00", "8270.00", "2140.00", null]);
+      assert.deepEqual(await figures("2026-09"), ["0.00", "0.00", "8270.00", "2140.00", null]);
+      const points = await run(repo.history(user, "income", source));
+      assert.deepEqual(points, [
+        { month: "2026-10", accrued: "2140.00", settled: "2140.00", interest: "0.00" },
+        { month: "2026-11", accrued: "3980.00", settled: "3980.00", interest: "0.00" },
+        { month: "2026-12", accrued: "2140.00", settled: "0.00", interest: "0.00" },
+        { month: "2027-01", accrued: "10.00", settled: "10.00", interest: "0.00" },
+      ]);
+      assert.deepEqual(await run(repo.history(other, "income", source)), []);
+      assert.deepEqual(await run(repo.history(user, "debt", source)), []);
+      const empty = await run(repo.save(user, "income", { name: "New", amount: "1", account_id: a, category_id: income, is_active: true }));
+      assert.deepEqual(await run(repo.history(user, "income", empty)), []);
+      // The interest of a month adds up the interest part of its payments.
+      const debt = await run(repo.save(user, "debt", { ...loan, amount: "500.00", capital: "10000", interest_rate: "6" }));
+      await run(repo.accrue(user, "debt", debt, {}));
+      await run(repo.accrue(user, "debt", debt, { amount: "1000.00" }));
+      assert.deepEqual(await run(repo.history(user, "debt", debt)), [{ month, accrued: "1500.00", settled: "0.00", interest: "50.00" }]);
     });
   } finally { await client.end(); }
 });

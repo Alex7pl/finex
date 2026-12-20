@@ -46,3 +46,25 @@ test("source PATCH preserves omitted account, activity, category, capital and in
   }
   assert.deepEqual(debtPatch.parse({ capital: null, interests: null }), { capital: null, interests: null });
 });
+
+test("debt terms: maturity has no quota, a rate needs capital and a quota above one month of interest", () => {
+  const base = { name: "Loan", account_id: account };
+  const maturity = { ...base, payment_type: "maturity", capital: "6000", time_limit: "2028-07-15T00:00:00Z" };
+  assert.equal(debtInput.parse(maturity).amount, null);
+  assert.equal(debtInput.safeParse({ ...maturity, interest_rate: "2" }).success, true);
+  for (const change of [{ amount: "100" }, { capital: null }, { time_limit: null }]) {
+    assert.equal(debtInput.safeParse({ ...maturity, ...change }).success, false);
+  }
+  const rate = { ...base, amount: "500", capital: "10000", interest_rate: "6" };
+  assert.equal(debtInput.safeParse(rate).success, true);
+  assert.equal(debtInput.safeParse({ ...rate, amount: "900", interest_rate: "100" }).success, true);
+  for (const change of [{ amount: null }, { capital: null }, { interests: "100" }, { amount: "50" }, { amount: "50.00", capital: "10000" },
+    { interest_rate: "0" }, { interest_rate: "100.01" }, { interest_rate: "6.555" }, { interest_rate: "-1" }, { payment_type: "bullet" }]) {
+    assert.equal(debtInput.safeParse({ ...rate, ...change }).success, false);
+  }
+  // Open-ended: a quota and nothing else.
+  assert.equal(debtInput.safeParse({ ...base, amount: "850", interest_rate: "6" }).success, false);
+  assert.equal(debtInput.safeParse({ ...base }).success, false);
+  assert.deepEqual(debtPatch.parse({ interest_rate: "3" }), { interest_rate: "3" });
+  assert.deepEqual(debtPatch.parse({ amount: null, payment_type: "maturity" }), { amount: null, payment_type: "maturity" });
+});

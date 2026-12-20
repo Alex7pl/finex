@@ -76,8 +76,9 @@ try {
       ['inactive', 'Antiguo gimnasio', 2990, 'daily', 'health', false],
       ['pending-bill', 'Agua', 3850, 'daily', 'utilities', true],
       ['loan-payment', 'Préstamo personal', 14000, 'daily', null, true],
+      ['garage', 'Alquiler plaza de garaje', 9000, 'daily', 'freelance', true],
     ]) {
-      const kind = key === 'salary' ? 'income' : 'debt';
+      const kind = key === 'salary' || key === 'garage' ? 'income' : 'debt';
       const sourceId = await seed(kind === 'income' ? 'incomes' : 'debts', key === 'loan-payment' ? 'loan' : key, {
         name:`Mock · ${name}`, account_id:accountId(account), category_id:categoryId(category), is_active:active,
         ...(kind === 'income' ? {amount:money(amount)} : {quota:money(amount), capital:key === 'loan-payment' ? '3200.00' : null,
@@ -85,6 +86,13 @@ try {
       });
       sources.set(key, {kind, id:sourceId});
     }
+    // A loan with a rate (each payment keeps its interest part) and a debt paid at once when it falls due.
+    sources.set('car', {kind:'debt', id:await seed('debts', 'car', {name:'Mock · Préstamo coche', account_id:accountId('daily'),
+      category_id:categoryId('transport'), capital:'9000.00', interest_rate:'6.50', quota:'310.00', time_limit:null})});
+    await seed('debts', 'family', {name:'Mock · Préstamo familiar', account_id:accountId('daily'), capital:'6000.00',
+      interest_rate:'2.00', payment_type:'maturity', quota:null, time_limit:`${year + 2}-07-15T10:00:00.000Z`,
+      created_at:`${year - 1}-07-15T10:00:00.000Z`});
+    let carOutstanding = 900000;
     const transactionIds = [];
     const movement = async (key, date, type, description, cents, legs, category = null, from = null) => {
       if (legs.reduce((total, leg) => total + leg[1], 0) !== cents) throw new Error(`Unbalanced split: ${key}`);
@@ -119,6 +127,16 @@ try {
       }
       await add('salary', 1, 'income', 'Nómina mensual', 285000, 'daily', 'salary', 'Completed');
       await add('loan-payment', 15, 'expense', 'Cuota préstamo', 14000, 'daily', null);
+      // The current month's garage rent is registered but not collected yet.
+      await add('garage', 5, 'income', 'Alquiler plaza de garaje', 9000, 'daily', 'freelance', offset === 0 ? 'Pending' : 'Completed');
+      if (offset >= -3 && (offset < 0 || day >= 10)) {
+        // shortcut: interest restarts from the full capital on each run, so reseeding in a later month skews new payments; reset the demo data then.
+        const interest = Math.round(carOutstanding * 6.5 / 1200);
+        await add('car', 10, 'expense', 'Cuota préstamo coche', 31000, 'daily', 'transport');
+        await tx`update transactions set interest_amount=${money(interest)}
+          where id=${id(`transactions:${prefix}:car`)} and user_id=${userId} and interest_amount is null`;
+        carOutstanding -= 31000 - interest;
+      }
       await add('rent', 2, 'expense', 'Alquiler', 85000, 'daily', 'home', 'Completed');
       await add('internet', 3, 'expense', 'Internet y móvil', 4990, 'daily', 'utilities', 'Completed');
       await add('transport', 4, 'expense', 'Abono transporte', 5460, 'daily', 'transport', 'Completed');

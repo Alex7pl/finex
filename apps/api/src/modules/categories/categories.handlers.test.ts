@@ -34,7 +34,7 @@ test("category and transaction category HTTP contracts validate auth, mutations 
     id: user.id, type: "expense" as const, kind: "expense" as const,
     amount: "10.00", description: "Lunch", category_id: null, category: null,
     created_at: category.created_at, updated_at: category.updated_at,
-    debt_id: null, income_id: null, source: null, effects: [], state: "Completed" as const,
+    debt_id: null, income_id: null, interest_amount: null, source: null, effects: [], state: "Completed" as const,
     is_internal_transfer: false, from_account: null, splits: [],
   };
   const transactions: typeof TransactionRepository.Service = {
