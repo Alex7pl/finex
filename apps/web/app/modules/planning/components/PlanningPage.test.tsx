@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { dashboardFixture } from "../../dashboard/dashboard.fixtures.test-support.js";
+import { MovementDialog } from "../../movements/components/MovementDialog.js";
 import {
   budget,
   dailyHistory,
@@ -60,12 +61,15 @@ test("Goals page: cards, summary, selected detail with its figures, and Objetivo
     "de 10.000,00 € · 42,1 %",
     "Faltan 5790,00 €",
     "Objetivo completado",
+    "Añadir un objetivo",
     "Evolución del ahorro",
     "421 €/mes",
     "feb 2028",
     "Hitos",
     "Aportaciones por mes",
     "Últimas aportaciones",
+    "Aportar",
+    "Eliminar Fondo de emergencia",
     `href="/movements?budget=${emergency.id}"`,
     // Every chart point says its date and amount without a pointer.
     'aria-label="dic 2026: +400,00 € · total 4210,00 €"',
@@ -106,6 +110,7 @@ test("Budgets page: draining cards, risk states in words, pace and previous peri
     "487,82 €",
     "superaría el límite en 67,82 €",
     "Te pasaste del límite en 1 de los últimos 6 periodos.",
+    "Registrar gasto",
     "Nada registrado todavía.",
   ]);
   assert.match(html, /<a(?=[^>]*href="\/budgets")(?=[^>]*aria-current="page")/);
@@ -122,7 +127,7 @@ test("filters keep the summary of everything and show only what matches", () => 
 
 test("empty states: first visit, nothing under a filter, and nothing recorded yet", () => {
   const first = render(page({ items: [], selected: null, history: null }));
-  has(first, ["0 objetivos", "0,00 €", "Aún no tienes objetivos."]);
+  has(first, ["0 objetivos", "0,00 €", "Añadir un objetivo", "Aún no tienes objetivos."]);
   assert.ok(!first.includes('id="detalle"'));
 
   const none = render(page({ status: "b", items: [emergency], selected: null, history: null }));
@@ -150,4 +155,24 @@ test("a cap that never resets shows its curve without pace, allowance or forecas
   const periodic = render(page({ items: [goal], selected: goal.id, history: dailyHistory(goal, [[6, 20000]]) }));
   has(periodic, ["Ahorro del mes", "Evolución del ahorro"]);
   assert.ok(!periodic.includes("Hitos"));
+});
+
+test("the new-movement dialog opens with the chosen goal or budget on its line", () => {
+  const data = { accounts: dashboardFixture.accounts, categories: [], budgets: [emergency, groceries] };
+  const selected = (id: string) => new RegExp(`<option(?=[^>]*value="${id}")(?=[^>]*selected)`);
+  const goal = renderAt(
+    "/goals",
+    <MovementDialog data={data} onClose={() => {}} initial={{ type: "income", budget: emergency.id }} />,
+  );
+  assert.match(goal, selected(emergency.id));
+  // An income may only count towards a goal, so the cap is not even offered.
+  assert.ok(!goal.includes(groceries.id));
+  const cap = renderAt(
+    "/budgets",
+    <MovementDialog data={data} onClose={() => {}} initial={{ type: "expense", budget: groceries.id }} />,
+  );
+  assert.match(cap, selected(groceries.id));
+  const plain = renderAt("/movements", <MovementDialog data={data} onClose={() => {}} />);
+  assert.doesNotMatch(plain, selected(emergency.id));
+  assert.doesNotMatch(plain, selected(groceries.id));
 });

@@ -26,7 +26,7 @@ function useAccountsFetcher(onDone: () => void) {
   return { fetcher, pending: fetcher.state !== "idle", error };
 }
 
-function FormError({ message }: { message: string | null }) {
+export function FormError({ message }: { message: string | null }) {
   return message ? (
     <p role="alert" className="text-sm text-danger">
       {message}
@@ -34,7 +34,7 @@ function FormError({ message }: { message: string | null }) {
   ) : null;
 }
 
-function Actions({
+export function Actions({
   onCancel,
   pending,
   label,

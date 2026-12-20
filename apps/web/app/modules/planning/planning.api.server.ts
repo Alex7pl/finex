@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import {
+  BudgetDto,
   BudgetHistory,
   BudgetList,
 } from "@finex/shared/budgets/budgets.schema.js";
@@ -13,6 +14,7 @@ import {
   serverHttp,
   type ServerHttpClient,
 } from "@/libs/http.server.js";
+import type { CreateBudgetBody } from "./planning.form.js";
 import { matchesStatus, parseStatus } from "./planning.metrics.js";
 import type { PlanningData, PlanningDirection } from "./planning.types.js";
 
@@ -108,6 +110,24 @@ export function createPlanningApi(client: ServerHttpClient) {
         },
         headers,
       };
+    },
+    async createBudget(request: Request, body: CreateBudgetBody) {
+      const result = await client<unknown>("/budgets", {
+        request,
+        method: "POST",
+        body,
+      });
+      return {
+        data: decode(BudgetDto, result.data, result.headers),
+        headers: result.headers,
+      };
+    },
+    async deleteBudget(request: Request, id: string) {
+      const result = await client<unknown>(`/budgets/${id}`, {
+        request,
+        method: "DELETE",
+      });
+      return { headers: result.headers };
     },
   };
 }

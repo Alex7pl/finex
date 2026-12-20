@@ -25,20 +25,25 @@ const lineLabel = "flex min-w-0 flex-col gap-1 text-xs text-ink-muted";
 export function MovementDialog({
   data,
   onClose,
+  initial,
 }: {
   data: Pick<MovementsData, "accounts" | "budgets" | "categories">;
   onClose: () => void;
+  /** Tipo y presupuesto u objetivo con los que se abre; se pueden cambiar. */
+  initial?: { type: MovementDraft["type"]; budget: string };
 }) {
   const { accounts, budgets, categories } = data;
   const fetcher = useFetcher<MovementsActionData>();
   const categoryFetcher = useFetcher<MovementsActionData>();
   const first = accounts[0]?.id ?? "";
   const [draft, setDraft] = useState<MovementDraft>({
-    type: "expense",
+    type: initial?.type ?? "expense",
     total: "",
     description: "",
     from: first,
-    lines: [{ account: first, amount: "", budget: "", pending: false }],
+    lines: [
+      { account: first, amount: "", budget: initial?.budget ?? "", pending: false },
+    ],
     category: null,
   });
   const update = (changes: Partial<MovementDraft>) =>

@@ -1,6 +1,6 @@
-import { ListIcon } from "@phosphor-icons/react";
+import { ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { LevelOrb, PaintDefs } from "@/components/art/Paint.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../../dashboard/components/DashboardNavigation.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
 import { cents } from "../../dashboard/dashboard-money.js";
+import { MovementDialog } from "../../movements/components/MovementDialog.js";
 import { planningCopy } from "../planning.copy.js";
 import {
   isFlagged,
@@ -19,6 +20,10 @@ import {
 } from "../planning.metrics.js";
 import type { PlanningData, PlanningStatus } from "../planning.types.js";
 import { PlanningDetail } from "./PlanningDetail.js";
+import {
+  CreatePlanningDialog,
+  DeletePlanningDialog,
+} from "./PlanningDialogs.js";
 
 const segmentColors = ["#24505a", "#b38a4e", "#a9502c", "#15313a", "#7a5a2a", "#8c8269"];
 const cell =
@@ -27,9 +32,23 @@ const cell =
 export function PlanningPage({ data }: { data: PlanningData }) {
   const { user, direction, items, status, today } = data;
   const copy = planningCopy[direction];
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [dialog, setDialog] = useState<"create" | "delete" | "movement" | null>(null);
+  const closeDialog = useCallback(() => setDialog(null), []);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
+  const created = useCallback(
+    (id?: string) => {
+      setDialog(null);
+      // The new one shows whatever the filter was, and comes selected.
+      if (id)
+        navigate(planningHref(copy.path, { status: "all", selected: id }), {
+          preventScrollReset: true,
+        });
+    },
+    [navigate, copy.path],
+  );
 
   const visible = items.filter(matchesStatus(status));
   const selected = visible.find((budget) => budget.id === data.selected) ?? null;
@@ -91,6 +110,14 @@ export function PlanningPage({ data }: { data: PlanningData }) {
               <p className="mt-1 text-sm text-ink-muted">{copy.description}</p>
             </div>
             <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDialog("create")}
+                className="action-primary flex min-h-11 items-center gap-2 rounded-control px-5 text-sm font-semibold"
+              >
+                <PlusIcon size={16} aria-hidden="true" />
+                {copy.create}
+              </button>
               <button
                 type="button"
                 onClick={() => setMenuOpen(true)}
@@ -228,6 +255,22 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                     </li>
                   );
                 })}
+                <li className="fx-cell flex bg-background">
+                  <button
+                    type="button"
+                    onClick={() => setDialog("create")}
+                    className={`flex min-h-[200px] flex-1 flex-col items-center justify-center gap-2.5 px-4 py-5 text-ink-soft ${cell}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid h-[54px] w-11 place-items-center rounded-[999px_999px_0_0] border border-dashed border-gold-deep text-gold-ink"
+                    >
+                      <PlusIcon size={18} />
+                    </span>
+                    <span className="text-center text-sm font-medium">{copy.add}</span>
+                    <span className="text-center text-xs text-ink-muted">{copy.addHint}</span>
+                  </button>
+                </li>
               </ul>
               {selected && data.history ? (
                 <PlanningDetail
@@ -236,6 +279,8 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   history={data.history}
                   movements={data.movements}
                   today={today}
+                  onAct={() => setDialog("movement")}
+                  onDelete={() => setDialog("delete")}
                 />
               ) : (
                 <p className="-mt-px border border-[#d3c8b3] bg-ivory-soft p-6 text-sm text-ink-muted">
@@ -251,6 +296,22 @@ export function PlanningPage({ data }: { data: PlanningData }) {
         current={copy.section}
         onOpenProfile={() => setProfileOpen(true)}
       />
+      {dialog === "create" ? (
+        <CreatePlanningDialog direction={direction} onClose={closeDialog} onCreated={created} />
+      ) : null}
+      {dialog === "delete" && selected ? (
+        <DeletePlanningDialog budget={selected} onClose={closeDialog} />
+      ) : null}
+      {dialog === "movement" && selected ? (
+        <MovementDialog
+          data={data}
+          onClose={closeDialog}
+          initial={{
+            type: direction === "saving" ? "income" : "expense",
+            budget: selected.id,
+          }}
+        />
+      ) : null}
       {profileOpen ? <ProfileDialog user={user} onClose={closeProfile} /> : null}
     </div>
   );

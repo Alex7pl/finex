@@ -1,3 +1,4 @@
+import { TrashIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import type {
   BudgetDto,
@@ -33,12 +34,16 @@ export function PlanningDetail({
   history,
   movements,
   today,
+  onAct,
+  onDelete,
 }: {
   budget: BudgetDto;
   card: PlanningCard;
   history: BudgetHistory;
   movements: readonly TransactionDto[];
   today: string;
+  onAct: () => void;
+  onDelete: () => void;
 }) {
   const copy = planningCopy[budget.direction];
   const name = budget.name ?? copy.fallbackName;
@@ -73,6 +78,24 @@ export function PlanningDetail({
           >
             {name}
           </h2>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onAct}
+            className="action-primary min-h-11 rounded-control px-[18px] text-sm font-semibold"
+          >
+            {copy.act}
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Eliminar ${name}`}
+            title="Eliminar"
+            className="action-secondary grid size-11 place-items-center rounded-control"
+          >
+            <TrashIcon size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
