@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 /* Recursos pictóricos compartidos por las escenas de El hilo: cielo, llanura,
    orbe de oro mate, nubes pintadas y texturas de pigmento. <PaintDefs /> se
    monta una vez por página; el resto de escenas lo referencia por id. */
@@ -48,6 +50,12 @@ export function PaintDefs() {
           <stop offset="0.62" stopColor="#8f6c40" />
           <stop offset="0.9" stopColor="#3a2b1c" />
           <stop offset="1" stopColor="#241a12" />
+        </radialGradient>
+        <radialGradient id="paint-ember" cx="34%" cy="28%" r="78%">
+          <stop offset="0" stopColor="#e2a37c" />
+          <stop offset="0.3" stopColor="#b8683b" />
+          <stop offset="0.65" stopColor="#8f3e20" />
+          <stop offset="1" stopColor="#4a2216" />
         </radialGradient>
         <radialGradient id="paint-halo" cx="50%" cy="50%" r="50%">
           <stop offset="0.45" stopColor="#f4e4be" stopOpacity="0.3" />
@@ -108,5 +116,89 @@ export function Figure({ x, y, color = "#1a120d", shadow = 100 }: { x: number; y
       <circle cx={x} cy={y - 26} r={4.2} fill={color} />
       <path d={`M${x - 5} ${y - 20} L${x + 5} ${y - 20} L${x + 7} ${y} L${x - 7} ${y} Z`} fill={color} />
     </g>
+  );
+}
+
+/* El orbe de la portada como medida: se llena de oro hasta `percent`. Un objetivo
+   sube con lo ahorrado; un presupuesto baja con lo que queda, en terracota cuando
+   apura el límite, y `paceLevel` marca dónde debería ir hoy. */
+export function LevelOrb({
+  percent,
+  label,
+  size = 112,
+  tone = "gold",
+  paceLevel = null,
+  dashed = false,
+}: {
+  percent: number;
+  label: string;
+  size?: number;
+  tone?: "gold" | "ember";
+  paceLevel?: number | null;
+  dashed?: boolean;
+}) {
+  const clipId = `level-orb-${useId().replace(/:/g, "")}`;
+  const y = (value: number) => 106 - Math.max(0, Math.min(100, value));
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      width={size}
+      height={size}
+      viewBox="0 0 112 112"
+      className="shrink-0"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <circle cx="56" cy="56" r="50" />
+        </clipPath>
+      </defs>
+      <circle cx="56" cy="56" r="50" fill="#e3d6bc" />
+      <g clipPath={`url(#${clipId})`}>
+        <g
+          className="transition-transform duration-1000 ease-cinema motion-reduce:transition-none"
+          style={{ transform: `translateY(${y(percent)}px)` }}
+        >
+          <rect width="112" height="112" fill={`url(#paint-${tone === "ember" ? "ember" : "orb"})`} />
+          <rect
+            width="112"
+            height="112"
+            fill="#808080"
+            filter="url(#paint-patina)"
+            opacity={0.3}
+            style={{ mixBlendMode: "soft-light" }}
+          />
+          <rect y="-1" width="112" height="1.5" fill="#fff1cf" />
+        </g>
+        <PaintTexture width={112} height={112} />
+        {paceLevel === null ? null : (
+          <line
+            x1="6"
+            x2="106"
+            y1={y(paceLevel)}
+            y2={y(paceLevel)}
+            stroke="#1b2226"
+            strokeOpacity={0.6}
+            strokeDasharray="2 3"
+          />
+        )}
+      </g>
+      <circle
+        cx="56"
+        cy="56"
+        r="50"
+        fill="none"
+        stroke={dashed ? "#a9502c" : "#b38a4e"}
+        strokeOpacity={dashed ? 0.9 : 0.6}
+        strokeDasharray={dashed ? "3 3" : undefined}
+      />
+      <path
+        d="M36 22 A40 40 0 0 1 70 14"
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity={0.7}
+        strokeWidth={1.5}
+      />
+    </svg>
   );
 }
