@@ -57,6 +57,12 @@ export function PaintDefs() {
           <stop offset="0.65" stopColor="#8f3e20" />
           <stop offset="1" stopColor="#4a2216" />
         </radialGradient>
+        <radialGradient id="paint-tide" cx="34%" cy="28%" r="78%">
+          <stop offset="0" stopColor="#a9c6c4" />
+          <stop offset="0.3" stopColor="#4f7f86" />
+          <stop offset="0.65" stopColor="#24505a" />
+          <stop offset="1" stopColor="#0f2229" />
+        </radialGradient>
         <radialGradient id="paint-halo" cx="50%" cy="50%" r="50%">
           <stop offset="0.45" stopColor="#f4e4be" stopOpacity="0.3" />
           <stop offset="1" stopColor="#f4e4be" stopOpacity="0" />
@@ -133,7 +139,8 @@ export function LevelOrb({
   percent: number;
   label: string;
   size?: number;
-  tone?: "gold" | "ember";
+  /** `tide` es el de las deudas: lo que queda por pagar. */
+  tone?: "gold" | "ember" | "tide";
   paceLevel?: number | null;
   dashed?: boolean;
 }) {
@@ -159,7 +166,7 @@ export function LevelOrb({
           className="transition-transform duration-1000 ease-cinema motion-reduce:transition-none"
           style={{ transform: `translateY(${y(percent)}px)` }}
         >
-          <rect width="112" height="112" fill={`url(#paint-${tone === "ember" ? "ember" : "orb"})`} />
+          <rect width="112" height="112" fill={`url(#paint-${tone === "gold" ? "orb" : tone})`} />
           <rect
             width="112"
             height="112"
