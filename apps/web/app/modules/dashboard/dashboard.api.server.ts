@@ -5,10 +5,8 @@ import {
   HistoryBalance,
 } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
-import {
-  TransactionDto,
-  TransactionList,
-} from "@finex/shared/transactions/transactions.schema.js";
+import { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { ApiError } from "@/libs/api-error.js";
 import {
   serverHttp,
@@ -18,6 +16,8 @@ import {
 import { madridMonth, monthStart } from "./dashboard-period.js";
 import type { DashboardData, DashboardFilters } from "./dashboard.types.js";
 
+const SourceList = Schema.Struct({ items: Schema.Array(SourceDto) });
+
 export function dashboardFilters(
   request: Request,
   now: Date,
@@ -25,16 +25,11 @@ export function dashboardFilters(
   const params = new URL(request.url).searchParams;
   const month = params.get("month") ?? madridMonth(now);
   const range = params.get("range") ?? "month";
-  const page = params.get("page") ?? "1";
-  const search = (params.get("search") ?? "").trim();
   const accountId = params.get("accountId") ?? "";
   if (
     !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ||
     month > madridMonth(now) ||
     !["week", "month", "year"].includes(range) ||
-    !/^[1-9]\d*$/.test(page) ||
-    Number(page) > 1_000_000 ||
-    search.length > 200 ||
     (accountId && !Schema.is(Schema.UUID)(accountId))
   ) {
     throw new ApiError(400, "InvalidDashboardFilters");
@@ -42,8 +37,6 @@ export function dashboardFilters(
   return {
     month,
     range: range as DashboardFilters["range"],
-    page: Number(page),
-    search,
     accountId,
   };
 }
@@ -115,26 +108,15 @@ export function createDashboardApi(client: ServerHttpClient) {
       const transactionParams = new URLSearchParams({
         dateFrom: start.toISOString(),
         dateTo: new Date(end.getTime() - 1).toISOString(),
-        page: String(filters.page),
-        limit: "10",
+        limit: "5",
         sortOrder: "desc",
       });
-      if (filters.search) transactionParams.set("search", filters.search);
       if (filters.accountId)
         transactionParams.set("accountId", filters.accountId);
-      const scoped = new URLSearchParams();
-      if (filters.accountId) scoped.set("accountId", filters.accountId);
-      const budgetParams = new URLSearchParams(scoped);
-      budgetParams.set("month", filters.month);
-      const transactionId = new URL(request.url).searchParams.get(
-        "transactionId",
-      );
-      if (transactionId && !Schema.is(Schema.UUID)(transactionId))
-        throw new ApiError(400, "InvalidTransactionId");
+      const budgetParams = new URLSearchParams({ month: filters.month });
+      if (filters.accountId) budgetParams.set("accountId", filters.accountId);
       const monthlyPromise = read(historyPath(start, "day"), HistoryBalance);
-      const calls = [
-        read("/accounts", Schema.Array(UpdatedAccount)),
-        monthlyPromise,
+      const balancePromise =
         filters.range === "month"
           ? monthlyPromise
           : read(
@@ -143,12 +125,22 @@ export function createDashboardApi(client: ServerHttpClient) {
                 filters.range === "year" ? "month" : "day",
               ),
               HistoryBalance,
+            );
+      const calls = [
+        read("/accounts", Schema.Array(UpdatedAccount)),
+        monthlyPromise,
+        balancePromise,
+        // The year chart already asks for these months.
+        filters.range === "year"
+          ? balancePromise
+          : read(
+              historyPath(monthStart(filters.month, -5), "month"),
+              HistoryBalance,
             ),
         read(`/transactions?${transactionParams}`, TransactionList),
         read(`/budgets?${budgetParams}`, BudgetList),
-        transactionId
-          ? read(`/transactions/${transactionId}`, TransactionDto)
-          : Promise.resolve(null),
+        read(`/incomes?month=${filters.month}`, SourceList),
+        read(`/debts?month=${filters.month}`, SourceList),
       ] as const;
       const results = await Promise.allSettled(calls);
       const failed = results.find((result) => result.status === "rejected");
@@ -157,9 +149,11 @@ export function createDashboardApi(client: ServerHttpClient) {
         accounts,
         monthly,
         balance,
+        months,
         transactions,
         budgets,
-        transaction,
+        incomes,
+        debts,
       ] = await Promise.all(calls);
       return {
         data: {
@@ -167,10 +161,12 @@ export function createDashboardApi(client: ServerHttpClient) {
           accounts: [...accounts],
           monthly,
           balance,
+          months,
           transactions,
           budgets: budgets.items.filter((b) => b.direction === "spending"),
           goals: budgets.items.filter((b) => b.direction === "saving"),
-          transaction,
+          incomes: incomes.items,
+          debts: debts.items,
           filters,
           now: now.toISOString(),
         },

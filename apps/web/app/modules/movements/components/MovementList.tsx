@@ -73,8 +73,79 @@ function Parties({ items }: { items: readonly Party[] }) {
   );
 }
 
-const rowGrid =
-  "grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-4 px-4 sm:grid-cols-[36px_minmax(0,1fr)_116px_132px] sm:px-6";
+/* Un movimiento en una línea: qué es, de dónde a dónde y cuánto. Es la fila de la
+   lista y la del resumen; `balance` añade el saldo que quedó después. */
+export function MovementRow({
+  transaction,
+  to,
+  selected = false,
+  balance = false,
+}: {
+  transaction: TransactionListItem;
+  to: string;
+  selected?: boolean;
+  balance?: boolean;
+}) {
+  const { Icon, className } = kindIcon[transaction.kind];
+  const route = movementRoute(transaction);
+  return (
+    <li>
+      <Link
+        to={to}
+        preventScrollReset
+        aria-current={selected ? "true" : undefined}
+        className={`relative grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-4 border-b border-stone-line py-3.5 transition-colors duration-500 hover:bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep aria-[current=true]:bg-parchment ${balance ? "px-4 sm:grid-cols-[36px_minmax(0,1fr)_116px_132px] sm:px-6" : "-mx-2 px-2"}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`grid size-9 place-items-center ${className}`}
+        >
+          <Icon size={16} />
+        </span>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-semibold">
+              {movementTitle(transaction)}
+            </span>
+            {transaction.state === "Completed" ? null : (
+              <span className="shrink-0 border border-dashed border-gold-deep px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-gold-ink">
+                {transaction.state === "Pending" ? "Pendiente" : "En parte"}
+              </span>
+            )}
+          </span>
+          <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+            <Parties items={route.from} />
+            <ArrowRightIcon
+              size={14}
+              role="img"
+              aria-label="hacia"
+              className="shrink-0 text-gold-deep"
+            />
+            <Parties items={route.to} />
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              {timeOfDay(transaction.created_at)}
+            </span>
+            {route.note ? (
+              <span className="text-gold-ink">· {route.note}</span>
+            ) : null}
+          </span>
+        </span>
+        <span
+          className={`whitespace-nowrap text-right text-sm tabular-nums ${kindColor(transaction.kind)}`}
+        >
+          {transactionAmount(transaction)}
+        </span>
+        {balance ? (
+          <span className="hidden whitespace-nowrap text-right text-sm font-semibold tabular-nums sm:block">
+            <span className="sr-only">Saldo después: </span>
+            {formatMoney(transaction.balance_after)}
+          </span>
+        ) : null}
+      </Link>
+    </li>
+  );
+}
 
 export function MovementList({ data }: { data: MovementsData }) {
   const { list, filters, accounts } = data;
@@ -125,66 +196,18 @@ export function MovementList({ data }: { data: MovementsData }) {
               </h3>
               <ul>
                 {group.items.map((transaction) => {
-                  const { Icon, className } = kindIcon[transaction.kind];
-                  const route = movementRoute(transaction);
                   const selected = transaction.id === filters.movement;
                   return (
-                    <li key={transaction.id}>
-                      <Link
-                        to={movementsHref(filters, {
-                          page: filters.page,
-                          movement: selected ? null : transaction.id,
-                        })}
-                        preventScrollReset
-                        aria-current={selected ? "true" : undefined}
-                        className={`${rowGrid} border-b border-stone-line py-3.5 transition-colors duration-500 hover:bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep aria-[current=true]:bg-parchment`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`grid size-9 place-items-center ${className}`}
-                        >
-                          <Icon size={16} />
-                        </span>
-                        <span className="flex min-w-0 flex-col gap-1">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-sm font-semibold">
-                              {movementTitle(transaction)}
-                            </span>
-                            {transaction.state === "Completed" ? null : (
-                              <span className="shrink-0 border border-dashed border-gold-deep px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-gold-ink">
-                                {transaction.state === "Pending" ? "Pendiente" : "En parte"}
-                              </span>
-                            )}
-                          </span>
-                          <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                            <Parties items={route.from} />
-                            <ArrowRightIcon
-                              size={14}
-                              role="img"
-                              aria-label="hacia"
-                              className="shrink-0 text-gold-deep"
-                            />
-                            <Parties items={route.to} />
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {timeOfDay(transaction.created_at)}
-                            </span>
-                            {route.note ? (
-                              <span className="text-gold-ink">· {route.note}</span>
-                            ) : null}
-                          </span>
-                        </span>
-                        <span
-                          className={`whitespace-nowrap text-right text-sm tabular-nums ${kindColor(transaction.kind)}`}
-                        >
-                          {transactionAmount(transaction)}
-                        </span>
-                        <span className="hidden whitespace-nowrap text-right text-sm font-semibold tabular-nums sm:block">
-                          <span className="sr-only">Saldo después: </span>
-                          {formatMoney(transaction.balance_after)}
-                        </span>
-                      </Link>
-                    </li>
+                    <MovementRow
+                      key={transaction.id}
+                      transaction={transaction}
+                      to={movementsHref(filters, {
+                        page: filters.page,
+                        movement: selected ? null : transaction.id,
+                      })}
+                      selected={selected}
+                      balance
+                    />
                   );
                 })}
               </ul>

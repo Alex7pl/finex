@@ -2,9 +2,12 @@ export const dashboardWidgetIds = [
   "balance",
   "cash-flow",
   "budgets",
-  "accounts",
-  "transactions",
   "goal",
+  "accounts",
+  "incomes",
+  "debts",
+  "categories",
+  "transactions",
 ] as const;
 
 export type DashboardWidgetId = (typeof dashboardWidgetIds)[number];
@@ -20,12 +23,7 @@ export interface DashboardLayoutState {
 }
 
 export const defaultDashboardOrder: DashboardWidgetId[] = [
-  "balance",
-  "cash-flow",
-  "budgets",
-  "accounts",
-  "transactions",
-  "goal",
+  ...dashboardWidgetIds,
 ];
 
 export const dashboardWidgetSizeRules: Record<
@@ -38,9 +36,12 @@ export const dashboardWidgetSizeRules: Record<
   balance: { defaultSize: "wide", allowedSizes: ["wide", "full"] },
   "cash-flow": { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
   budgets: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
-  accounts: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
-  transactions: { defaultSize: "wide", allowedSizes: ["wide", "full"] },
   goal: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
+  accounts: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
+  incomes: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
+  debts: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
+  categories: { defaultSize: "standard", allowedSizes: ["standard", "wide"] },
+  transactions: { defaultSize: "full", allowedSizes: ["wide", "full"] },
 };
 
 export const defaultDashboardSizes = Object.fromEntries(
@@ -114,6 +115,22 @@ export function sanitizeDashboardLayout(value: unknown): DashboardLayoutState {
     order: sanitizeWidgetOrder(candidate.order),
     sizes: sanitizeWidgetSizes(candidate.sizes),
   };
+}
+
+/* A layout saved before these widgets existed gains them once, before the
+   movements or at the end. From then on a missing id means the user removed it. */
+const addedWidgetIds: DashboardWidgetId[] = ["incomes", "debts", "categories"];
+export function upgradeLegacyLayout(
+  layout: DashboardLayoutState,
+): DashboardLayoutState {
+  const order = [...layout.order];
+  const at = order.indexOf("transactions");
+  order.splice(
+    at < 0 ? order.length : at,
+    0,
+    ...addedWidgetIds.filter((id) => !order.includes(id)),
+  );
+  return { ...layout, order };
 }
 
 export function moveWidget(

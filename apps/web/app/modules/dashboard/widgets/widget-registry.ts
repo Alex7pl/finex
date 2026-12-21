@@ -2,7 +2,10 @@ import type { DashboardWidgetProps } from "../dashboard.types.js";
 import type { ComponentType } from "react";
 import type { Icon } from "@phosphor-icons/react";
 import {
+  BankIcon,
   ChartLineUpIcon,
+  ChartPieSliceIcon,
+  HandCoinsIcon,
   ListChecksIcon,
   PiggyBankIcon,
   ReceiptIcon,
@@ -15,9 +18,10 @@ import type {
 } from "../dashboard-layout.js";
 import { AccountsWidget } from "./AccountsWidget.js";
 import { BalanceWidget } from "./BalanceWidget.js";
-import { BudgetsWidget } from "./BudgetsWidget.js";
 import { CashFlowWidget } from "./CashFlowWidget.js";
-import { GoalWidget } from "./GoalWidget.js";
+import { CategoriesWidget } from "./CategoriesWidget.js";
+import { BudgetsWidget, GoalWidget } from "./PlanningWidgets.js";
+import { DebtsWidget, IncomesWidget } from "./SourcesWidgets.js";
 import { TransactionsWidget } from "./TransactionsWidget.js";
 
 export interface DashboardWidgetDefinition {
@@ -50,43 +54,64 @@ export const dashboardWidgetRegistry: Record<
   balance: {
     id: "balance",
     title: "Dinero disponible",
-    description: "Saldo consolidado y evolución del periodo.",
+    description: "Cuánto tienes, cuánto debes y cómo ha cambiado el saldo.",
     icon: ChartLineUpIcon,
     component: BalanceWidget,
   },
   "cash-flow": {
     id: "cash-flow",
     title: "Balance del mes",
-    description: "Ingresos y gastos del periodo actual.",
+    description: "Ingresos, gastos y neto de los últimos seis meses.",
     icon: ListChecksIcon,
     component: CashFlowWidget,
   },
   budgets: {
     id: "budgets",
     title: "Presupuestos",
-    description: "Seguimiento de límites por categoría.",
+    description: "Cuánto te queda este mes y cuáles van en riesgo.",
     icon: TargetIcon,
     component: BudgetsWidget,
   },
+  goal: {
+    id: "goal",
+    title: "Objetivos",
+    description: "Lo que llevas ahorrado y lo que falta para cada meta.",
+    icon: PiggyBankIcon,
+    component: GoalWidget,
+  },
   accounts: {
     id: "accounts",
-    title: "Mis cuentas",
-    description: "Saldos de las cuentas conectadas.",
+    title: "Cuentas",
+    description: "Cómo se reparte tu dinero entre tus cuentas.",
     icon: WalletIcon,
     component: AccountsWidget,
+  },
+  incomes: {
+    id: "incomes",
+    title: "Ingresos fijos",
+    description: "Lo que entra cada mes y lo que falta por cobrar.",
+    icon: HandCoinsIcon,
+    component: IncomesWidget,
+  },
+  debts: {
+    id: "debts",
+    title: "Deudas",
+    description: "Lo que debes, tus cuotas y cuándo quedas libre.",
+    icon: BankIcon,
+    component: DebtsWidget,
+  },
+  categories: {
+    id: "categories",
+    title: "Gasto por categoría",
+    description: "En qué se va el dinero del mes.",
+    icon: ChartPieSliceIcon,
+    component: CategoriesWidget,
   },
   transactions: {
     id: "transactions",
     title: "Últimos movimientos",
-    description: "Actividad reciente de todas tus cuentas.",
+    description: "Los cinco más recientes del mes.",
     icon: ReceiptIcon,
     component: TransactionsWidget,
-  },
-  goal: {
-    id: "goal",
-    title: "Objetivo de ahorro",
-    description: "Progreso de tu próximo objetivo financiero.",
-    icon: PiggyBankIcon,
-    component: GoalWidget,
   },
 };

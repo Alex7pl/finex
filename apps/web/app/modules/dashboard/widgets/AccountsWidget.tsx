@@ -1,84 +1,72 @@
-import { ArrowRightIcon } from "@phosphor-icons/react";
-import { Link } from "react-router";
 import { AccountMark } from "@/modules/accounts/components/AccountMark.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { formatMoney } from "../dashboard-money.js";
+import { cents, decimal, formatMoney } from "../dashboard-money.js";
+import { WidgetEmpty, WidgetRow, WidgetRows, WidgetShell } from "./WidgetShell.js";
 
-export function AccountsWidget({
-  dashboard: { accounts },
-}: DashboardWidgetProps) {
-  const positive = accounts.reduce(
-    (sum, account) => sum + Math.max(0, Number(account.balance)),
-    0,
-  );
+/* Dónde está el dinero. El total ya lo dice el panel del dinero disponible:
+   aquí va el reparto, con la misma barra que la página de Cuentas. */
+export function AccountsWidget({ dashboard: { accounts } }: DashboardWidgetProps) {
+  const shell = { id: "cuentas", title: "Cuentas", to: "/accounts", door: "Ver cuentas" };
+  if (!accounts.length)
+    return (
+      <WidgetShell {...shell}>
+        <WidgetEmpty>Todavía no tienes cuentas.</WidgetEmpty>
+      </WidgetShell>
+    );
+
+  const sorted = [...accounts].sort((a, b) => Number(cents(b.balance) - cents(a.balance)));
+  const total = accounts.reduce((sum, account) => sum + cents(account.balance), 0n);
+  const positive = sorted.filter((account) => cents(account.balance) > 0n);
+  const held = positive.reduce((sum, account) => sum + Number(cents(account.balance)), 0);
+  const share = (balance: string) =>
+    held > 0 && cents(balance) > 0n
+      ? Math.round((Number(cents(balance)) / held) * 100)
+      : 0;
   return (
-    <section
-      id="cuentas"
-      className="group relative flex h-full min-h-[300px] flex-col gap-4 bg-ivory-soft p-7 transition-colors duration-500 has-[a:hover]:bg-[#f6f0e4]"
-      aria-labelledby="accounts-title"
-    >
-      {/* Todo el widget lleva a Cuentas: el enlace del título se extiende sobre la tarjeta. */}
-      <h2 id="accounts-title" className="text-[15px] font-semibold text-ink">
-        <Link
-          to="/accounts"
-          className="flex items-center justify-between gap-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-4 focus-visible:after:outline-gold-deep"
-        >
-          Mis cuentas
-          <span className="flex items-center gap-1.5 text-xs font-medium text-ink-muted transition-colors duration-500 group-has-[a:hover]:text-ink">
-            Ver cuentas
-            <ArrowRightIcon size={14} aria-hidden="true" />
-          </span>
-        </Link>
-      </h2>
-      <p className="text-xs text-ink-muted">
-        Saldos actuales · movimientos completados
-      </p>
-      {accounts.length === 0 ? (
-        <p className="my-auto text-sm text-ink-muted">
-          Todavía no tienes cuentas.
-        </p>
-      ) : (
-        <>
-          {positive > 0 && (
-            <div
-              aria-label="Distribución de saldos positivos"
-              className="flex h-1.5 gap-0.5"
-            >
-              {accounts
-                .filter((account) => Number(account.balance) > 0)
-                .map((account) => (
-                  <span
-                    key={account.id}
-                    title={account.name}
-                    className="bg-primary"
-                    style={{
-                      flex: `${Number(account.balance) / positive} 1 0`,
-                      backgroundColor: account.color ?? undefined,
-                    }}
-                  />
-                ))}
-            </div>
-          )}
-          <ul className="mt-auto flex flex-col">
-            {accounts.map((account) => (
-              <li
+    <WidgetShell
+      {...shell}
+      label={`${formatMoney(decimal(total))} en ${accounts.length === 1 ? "1 cuenta" : `${accounts.length} cuentas`}`}
+      figure={
+        positive.length ? (
+          <div
+            role="img"
+            aria-label="Reparto del dinero entre cuentas"
+            className="my-2 flex h-2 gap-0.5"
+          >
+            {positive.map((account) => (
+              <span
                 key={account.id}
-                className="flex items-center justify-between gap-3 border-b border-stone-line py-3 last:border-0"
-              >
-                <span className="flex items-center gap-3">
-                  <AccountMark color={account.color} />
-                  <strong className="text-[13px] font-semibold text-ink">
-                    {account.name}
-                  </strong>
-                </span>
-                <strong className="text-sm font-semibold tabular-nums text-ink">
-                  {formatMoney(account.balance)}
-                </strong>
-              </li>
+                title={account.name}
+                className="min-w-0.5 bg-stone-strong"
+                style={{
+                  flex: `${Number(cents(account.balance))} 1 0`,
+                  backgroundColor: account.color ?? undefined,
+                }}
+              />
             ))}
-          </ul>
-        </>
-      )}
-    </section>
+          </div>
+        ) : undefined
+      }
+      line={
+        positive.length
+          ? `El ${share(positive[0].balance)} % está en ${positive[0].name}`
+          : undefined
+      }
+    >
+      <WidgetRows items={sorted} limit={4}>
+        {(account) => (
+          <WidgetRow
+            key={account.id}
+            to="/accounts"
+            mark={<AccountMark color={account.color} size="lg" />}
+            name={account.name}
+            line={`${share(account.balance)} % del total`}
+            tone="muted"
+            big={formatMoney(account.balance)}
+            danger={cents(account.balance) < 0n}
+          />
+        )}
+      </WidgetRows>
+    </WidgetShell>
   );
 }

@@ -9,6 +9,7 @@ import {
   resizeWidget,
   sanitizeDashboardLayout,
   sanitizeWidgetOrder,
+  upgradeLegacyLayout,
 } from "./dashboard-layout.js";
 
 test("sanitizeWidgetOrder keeps valid unique widget ids and accepts an empty layout", () => {
@@ -49,4 +50,20 @@ test("widget layout helpers add, remove, and reorder without mutation", () => {
   assert.deepEqual(removeWidget(moved, "balance"), ["accounts", "goal"]);
   assert.deepEqual(addWidget(["accounts", "goal"], "balance"), ["accounts", "goal", "balance"]);
   assert.deepEqual(addWidget(["accounts", "goal"], "goal"), ["accounts", "goal"]);
+});
+
+test("a layout saved before the new widgets gains them once, keeping the user's order", () => {
+  const saved = sanitizeDashboardLayout({
+    order: ["goal", "transactions", "balance"],
+    sizes: { goal: "wide" },
+  });
+  const upgraded = upgradeLegacyLayout(saved);
+  assert.deepEqual(upgraded.order, ["goal", "incomes", "debts", "categories", "transactions", "balance"]);
+  assert.equal(upgraded.sizes.goal, "wide");
+  assert.deepEqual(upgradeLegacyLayout(upgraded).order, upgraded.order);
+  assert.deepEqual(
+    upgradeLegacyLayout(sanitizeDashboardLayout(["balance"])).order,
+    ["balance", "incomes", "debts", "categories"],
+  );
+  assert.equal(defaultDashboardOrder.length, 9);
 });

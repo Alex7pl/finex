@@ -32,7 +32,7 @@ export function WidgetFrame({ id, title, className, isEditing, isDragging, canMo
     <div
       data-widget-id={id}
       data-widget-size={sizeLabel}
-      className={`${className} fx-cell relative min-w-0 transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${isDragging ? "scale-[0.985] opacity-45" : ""} ${isEditing ? "outline-1 -outline-offset-8 outline-dashed outline-gold-deep/70" : ""}`}
+      className={`${className} fx-cell relative row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${isDragging ? "scale-[0.985] opacity-45" : ""} ${isEditing ? "outline-1 -outline-offset-8 outline-dashed outline-gold-deep/70" : ""}`}
       onDragEnter={(event) => {
         if (!isEditing) return;
         event.preventDefault();

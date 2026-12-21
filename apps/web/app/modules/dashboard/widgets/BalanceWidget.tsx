@@ -1,192 +1,222 @@
+import { useState } from "react";
 import { Link } from "react-router";
+import { eur } from "../../planning/planning.metrics.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { cents, decimal, formatMoney } from "../dashboard-money.js";
-import { dashboardHref } from "../dashboard-period.js";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart.js";
-import {
-  ChartTooltipRow,
-  formatCompactEuro,
-  formatEuro,
-} from "./chart-utils.js";
+import { cents, formatMoney } from "../dashboard-money.js";
+import { dashboardHref, daysInMonth } from "../dashboard-period.js";
+import { chartScale, compactEuro, owedTotal } from "../dashboard.metrics.js";
+import { WidgetShell } from "./WidgetShell.js";
 
-const chartConfig = {
-  balance: { label: "Saldo", color: "#ddbf8a" },
-} satisfies ChartConfig;
+const ranges = [
+  ["week", "Semana"],
+  ["month", "Mes"],
+  ["year", "Año"],
+] as const;
+const format = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("es-ES", { ...options, timeZone: "UTC" });
+const dayLabel = format({ day: "numeric", month: "short" });
+const monthLabel = format({ month: "short", year: "numeric" });
 
-/* El último punto del periodo es "hoy": un nodo de luz dorado que respira. */
-function TodayDot({
-  cx,
-  cy,
-  index,
-  length,
-}: {
-  cx?: number;
-  cy?: number;
-  index?: number;
-  length: number;
-}) {
-  if (cx === undefined || cy === undefined || index !== length - 1)
-    return <g />;
-  return (
-    <rect
-      className="fx-node"
-      x={cx - 4}
-      y={cy - 4}
-      width={8}
-      height={8}
-      fill="#f4e4be"
-      style={{ filter: "drop-shadow(0 0 6px rgba(244, 228, 190, 0.9))" }}
-    />
-  );
-}
-
+/* El único panel oscuro: cuánto dinero hay y cómo ha llegado hasta ahí. El trazo
+   va en SVG estirado y los puntos son botones, como en las gráficas de las
+   páginas: cada uno dice su fecha y su saldo, también al teclado. */
 export function BalanceWidget({
-  dashboard: { balance, filters },
+  dashboard: { balance, accounts, debts, filters },
 }: DashboardWidgetProps) {
-  const range = filters.range;
-  const data = balance.history.map((point) => ({
-    date: new Intl.DateTimeFormat("es-ES", {
-      day: range === "year" ? undefined : "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }).format(new Date(`${point.date}T12:00:00Z`)),
-    balance: Number(point.acumulated_balance),
+  const [picked, setPicked] = useState<number | null>(null);
+  const { range, month } = filters;
+  const total = Number(cents(balance.total_balance));
+  const initial = Number(cents(balance.initial_balance));
+  const account = accounts.find((item) => item.id === filters.accountId);
+  const owed = owedTotal(debts);
+  const points = balance.history.map((point, index) => ({
+    // El mes se dibuja entero: los días que faltan quedan en blanco.
+    x: range === "month" ? Number(point.date.slice(8, 10)) - 1 : index,
+    value: Number(cents(point.acumulated_balance)),
+    label: (range === "year" ? monthLabel : dayLabel).format(
+      new Date(`${point.date.slice(0, 10)}T12:00:00Z`),
+    ),
   }));
-  const difference =
-    cents(balance.total_balance) - cents(balance.initial_balance);
+  const domain = Math.max(
+    1,
+    range === "month" ? daysInMonth(month) - 1 : points.length - 1,
+  );
+  const values = [initial, ...points.map((point) => point.value)];
+  const scale = chartScale(Math.min(...values), Math.max(...values));
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const sx = (x: number) => round((x / domain) * 100);
+  const sy = (value: number) =>
+    round(100 - ((value - scale.low) / (scale.high - scale.low)) * 100);
+  const line = points
+    .map((point, index) => `${index ? "L" : "M"}${sx(point.x)} ${sy(point.value)}`)
+    .join(" ");
+  const active = Math.min(picked ?? points.length - 1, points.length - 1);
+  const tip = points[active];
+  const stroke = { vectorEffect: "non-scaling-stroke" } as const;
+  const axis = [points[0], points[Math.floor((points.length - 1) / 2)], points.at(-1)];
 
   return (
-    <section
-      className="relative flex h-full min-h-[360px] flex-col gap-6 overflow-hidden bg-petrol-deep p-7 text-ivory"
-      aria-labelledby="balance-title"
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_70%_at_85%_0%,rgba(221,191,138,0.16),rgba(221,191,138,0)_70%)]"
-      />
-
-      <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
-        <div className="flex flex-col gap-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold">
-            Saldo del periodo
-          </p>
-          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-2">
-            <h2
-              id="balance-title"
-              className="font-serif text-[60px] font-normal leading-[0.9] tracking-[-0.02em] lining-nums tabular-nums sm:text-[76px]"
-            >
-              {formatMoney(balance.total_balance)}
-            </h2>
-          </div>
-          <p className="text-sm text-[#b5bdb8]">
-            {difference > 0n ? "+" : ""}
-            {formatMoney(decimal(difference))} desde el inicio del periodo
-          </p>
-        </div>
+    <WidgetShell
+      id="dinero"
+      title="Dinero disponible"
+      to="/accounts"
+      dark
+      aside={
         <div
-          className="flex w-fit border border-ivory/20"
           role="group"
           aria-label="Periodo del gráfico"
+          className="relative flex w-fit border border-ivory/20"
         >
-          {(
-            [
-              ["week", "Semana"],
-              ["month", "Mes"],
-              ["year", "Año"],
-            ] as const
-          ).map(([item, label]) => (
+          {ranges.map(([item, label]) => (
             <Link
               key={item}
               to={dashboardHref(filters, { range: item })}
               preventScrollReset
               aria-current={range === item ? "true" : undefined}
-              className={`flex min-h-9 items-center px-3.5 text-xs transition-[background-color,color] duration-500 ease-[cubic-bezier(0.22,0.61,0.36,1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold ${range === item ? "bg-ivory font-semibold text-primary" : "font-medium text-[#b5bdb8] hover:text-ivory"}`}
+              className={`flex min-h-9 items-center px-3.5 text-xs transition-[background-color,color] duration-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold ${range === item ? "bg-ivory font-semibold text-primary" : "font-medium text-[#b5bdb8] hover:text-ivory"}`}
             >
               {label}
             </Link>
           ))}
         </div>
-      </div>
-
-      <ChartContainer
-        config={chartConfig}
-        className="relative mt-auto aspect-auto h-[190px] w-full [&_.recharts-cartesian-axis-tick_text]:fill-[#8e9a96] [&_.recharts-cartesian-axis-tick_text]:font-mono [&_.recharts-cartesian-axis-tick_text]:text-[10px]"
-        aria-label={`Evolución del saldo durante el periodo: ${range}`}
-      >
-        <AreaChart
-          accessibilityLayer
-          data={data}
-          margin={{ left: 0, right: 8, top: 8, bottom: 0 }}
-        >
-          <defs>
-            <linearGradient id="balance-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ddbf8a" stopOpacity={0.24} />
-              <stop offset="1" stopColor="#ddbf8a" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid
-            vertical={false}
-            strokeDasharray="2 6"
-            stroke="rgba(241,233,218,0.1)"
-          />
-          <XAxis
-            dataKey="date"
-            tickLine={false}
-            axisLine={false}
-            tickMargin={10}
-            minTickGap={24}
-          />
-          <YAxis
-            tickLine={false}
-            axisLine={false}
-            width={54}
-            tickFormatter={formatCompactEuro}
-            domain={["dataMin - 200", "dataMax + 150"]}
-          />
-          <ChartTooltip
-            cursor={{ stroke: "rgba(241,233,218,0.25)" }}
-            content={
-              <ChartTooltipContent
-                indicator="line"
-                labelKey="date"
-                formatter={(value) => (
-                  <ChartTooltipRow
-                    label="Saldo"
-                    value={formatEuro(Number(value))}
-                    marker="#b38a4e"
+      }
+      label={account ? `En ${account.name}` : "Entre todas tus cuentas"}
+      big={formatMoney(balance.total_balance)}
+      line={`${total > initial ? "+" : ""}${eur(total - initial)} desde el inicio del periodo`}
+      stats={
+        // Las deudas no son de una cuenta: con una elegida, el patrimonio no se puede decir.
+        account
+          ? undefined
+          : [
+              { label: "Debes", value: eur(owed) },
+              { label: "Patrimonio neto", value: eur(total - owed) },
+            ]
+      }
+    >
+      {points.length === 0 ? (
+        <p className="my-auto text-sm text-[#b5bdb8]">
+          Aún no hay saldo que dibujar en este periodo.
+        </p>
+      ) : (
+        <div className="mt-auto flex flex-col gap-2 pt-6">
+          <ul className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-[#b5bdb8]">
+            <li className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="w-3.5 border-t-2 border-gold" />
+              Saldo
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="w-3.5 border-t border-dashed border-ivory/50"
+              />
+              Inicio del periodo
+            </li>
+          </ul>
+          <div className="mt-3 flex gap-3">
+            <div
+              aria-hidden="true"
+              className="relative h-[190px] w-14 shrink-0 font-mono text-[10px] text-[#8e9a96]"
+            >
+              {scale.ticks.map((tick) => (
+                <span
+                  key={tick}
+                  className="absolute right-0 -translate-y-1/2 whitespace-nowrap"
+                  style={{ top: `${sy(tick)}%` }}
+                >
+                  {compactEuro(tick)}
+                </span>
+              ))}
+            </div>
+            <div className="relative h-[190px] min-w-0 flex-1">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className="absolute inset-0 h-full w-full overflow-visible"
+              >
+                <defs>
+                  <linearGradient id="balance-fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#ddbf8a" stopOpacity={0.24} />
+                    <stop offset="1" stopColor="#ddbf8a" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                {scale.ticks.map((tick) => (
+                  <path
+                    key={tick}
+                    d={`M0 ${sy(tick)} H100`}
+                    stroke="rgba(241,233,218,0.1)"
+                    strokeDasharray="2 6"
+                    style={stroke}
                   />
-                )}
-              />
-            }
-          />
-          <Area
-            dataKey="balance"
-            type="monotone"
-            fill="url(#balance-fill)"
-            stroke="var(--color-balance)"
-            strokeWidth={1.8}
-            dot={(props: { cx?: number; cy?: number; index?: number }) => (
-              <TodayDot
-                key={`dot-${props.index}`}
-                {...props}
-                length={data.length}
-              />
-            )}
-            activeDot={{
-              r: 4,
-              fill: "#f4e4be",
-              stroke: "#15313a",
-              strokeWidth: 2,
-            }}
-          />
-        </AreaChart>
-      </ChartContainer>
-    </section>
+                ))}
+                <path
+                  d={`M0 ${sy(initial)} H100`}
+                  stroke="rgba(241,233,218,0.5)"
+                  strokeDasharray="5 5"
+                  style={stroke}
+                />
+                <path
+                  d={`${line} V100 H${sx(points[0].x)} Z`}
+                  fill="url(#balance-fill)"
+                />
+                <path
+                  d={line}
+                  fill="none"
+                  stroke="#ddbf8a"
+                  strokeWidth={1.8}
+                  strokeLinejoin="round"
+                  style={stroke}
+                />
+              </svg>
+              {points.map((point, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  aria-label={`${point.label}: ${eur(point.value)}`}
+                  aria-pressed={index === active}
+                  onClick={() => setPicked(index)}
+                  onMouseEnter={() => setPicked(index)}
+                  onFocus={() => setPicked(index)}
+                  className="group absolute inset-y-0 -translate-x-1/2 focus-visible:outline-none"
+                  style={{ left: `${sx(point.x)}%`, width: `${100 / domain}%` }}
+                >
+                  <span
+                    className={`absolute left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-gold ${index === active ? "light-node fx-node" : ""}`}
+                    style={{ top: `${sy(point.value)}%` }}
+                  />
+                </button>
+              ))}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+12px)] whitespace-nowrap bg-ivory px-2.5 py-1.5 text-xs leading-snug text-primary"
+                style={{
+                  left: `${Math.max(12, Math.min(88, sx(tip.x)))}%`,
+                  top: `${sy(tip.value)}%`,
+                }}
+              >
+                <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-gold-ink">
+                  {tip.label}
+                </span>
+                {eur(tip.value)}
+              </div>
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="relative ml-[68px] h-4 font-mono text-[10px] uppercase tracking-[0.08em] text-[#8e9a96]"
+          >
+            {[...new Set(axis)].map((point, index, all) => (
+              <span
+                key={point!.x}
+                className={`absolute whitespace-nowrap ${index === 0 ? "" : index === all.length - 1 && sx(point!.x) > 90 ? "-translate-x-full" : "-translate-x-1/2"}`}
+                style={{ left: `${sx(point!.x)}%` }}
+              >
+                {point!.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </WidgetShell>
   );
 }

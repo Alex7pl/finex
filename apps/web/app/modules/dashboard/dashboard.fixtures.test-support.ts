@@ -1,3 +1,4 @@
+import { source } from "../sources/sources.fixtures.test-support.js";
 import type { DashboardData } from "./dashboard.types.js";
 
 export const accountId = "00000000-0000-4000-8000-000000000010";
@@ -28,6 +29,24 @@ export const dashboardFixture: DashboardData = {
     last_period_balance: "10.00",
     income: "90.25",
     expenses: "40.00",
+    expenses_by_category: [
+      {
+        category_id: "00000000-0000-4000-8000-000000000050",
+        name: "Comida",
+        color: null,
+        emoji: "🍎",
+        amount: "30.00",
+        count: 2,
+      },
+      {
+        category_id: null,
+        name: null,
+        color: null,
+        emoji: null,
+        amount: "10.00",
+        count: 1,
+      },
+    ],
     history: [
       { date: "2026-10-19", change: "50.25", acumulated_balance: "150.25" },
     ],
@@ -39,8 +58,56 @@ export const dashboardFixture: DashboardData = {
     last_period_balance: "10.00",
     income: "90.25",
     expenses: "40.00",
+    expenses_by_category: [
+      {
+        category_id: "00000000-0000-4000-8000-000000000050",
+        name: "Comida",
+        color: null,
+        emoji: "🍎",
+        amount: "30.00",
+        count: 2,
+      },
+      {
+        category_id: null,
+        name: null,
+        color: null,
+        emoji: null,
+        amount: "10.00",
+        count: 1,
+      },
+    ],
     history: [],
   },
+  months: {
+    currency: "EUR",
+    total_balance: "150.25",
+    initial_balance: "80.00",
+    last_period_balance: "0.00",
+    income: "110.25",
+    expenses: "40.00",
+    expenses_by_category: [],
+    history: [
+      { date: "2026-09-01", change: "20.00", acumulated_balance: "100.00" },
+      { date: "2026-10-01", change: "50.25", acumulated_balance: "150.25" },
+    ],
+  },
+  incomes: [
+    source(1, "income", "Nómina real", "2140.00", {
+      accrued_amount: "2140.00",
+      pending_amount: "2140.00",
+      month_accrued_amount: "2140.00",
+      transaction_count: 1,
+    }),
+  ],
+  debts: [
+    source(2, "debt", "Hipoteca real", "742.30", {
+      capital: "148000.00",
+      total_amount: "190000.00",
+      remaining_amount: "123197.19",
+      installments_left: 212,
+      end_month: "2044-08",
+    }),
+  ],
   budgets: [
     {
       id: "00000000-0000-4000-8000-000000000030",
@@ -127,16 +194,13 @@ export const dashboardFixture: DashboardData = {
     },
     total: 12,
     page: 1,
-    limit: 10,
+    limit: 5,
     has_more: true,
   },
-  transaction: null,
   filters: {
     month: "2026-10",
     range: "month",
-    page: 1,
     accountId: "",
-    search: "",
   },
   now: "2026-10-19T12:00:00Z",
 };

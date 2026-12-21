@@ -6,12 +6,16 @@ import {
   removeWidget,
   resizeWidget,
   sanitizeDashboardLayout,
+  upgradeLegacyLayout,
   type DashboardLayoutState,
   type DashboardWidgetId,
 } from "../dashboard-layout.js";
 
-const STORAGE_KEY = "finex.dashboard.widgets.v2";
-const LEGACY_STORAGE_KEY = "finex.dashboard.widgets.v1";
+const STORAGE_KEY = "finex.dashboard.widgets.v3";
+const LEGACY_STORAGE_KEYS = [
+  "finex.dashboard.widgets.v2",
+  "finex.dashboard.widgets.v1",
+];
 
 export function useDashboardLayout() {
   const [layout, setLayout] = useState<DashboardLayoutState>(defaultDashboardLayout);
@@ -19,10 +23,16 @@ export function useDashboardLayout() {
 
   useEffect(() => {
     try {
-      const savedLayout = window.localStorage.getItem(STORAGE_KEY)
-        ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      const savedLayout = window.localStorage.getItem(STORAGE_KEY);
+      const legacyLayout = LEGACY_STORAGE_KEYS.map((key) =>
+        window.localStorage.getItem(key),
+      ).find(Boolean);
       if (savedLayout) {
         setLayout(sanitizeDashboardLayout(JSON.parse(savedLayout)));
+      } else if (legacyLayout) {
+        setLayout(
+          upgradeLegacyLayout(sanitizeDashboardLayout(JSON.parse(legacyLayout))),
+        );
       }
     } catch {
       setLayout({

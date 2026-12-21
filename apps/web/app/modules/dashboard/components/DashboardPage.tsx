@@ -1,10 +1,16 @@
-import { useNavigate, useNavigation } from "react-router";
+import { Link, useNavigation } from "react-router";
 import type { DashboardData } from "../dashboard.types.js";
-import { dashboardHref } from "../dashboard-period.js";
+import {
+  dashboardHref,
+  madridMonth,
+  monthLabel,
+  shiftMonth,
+} from "../dashboard-period.js";
 import { ProfileDialog } from "./ProfileDialog.js";
-import { TransactionDialog } from "./TransactionDialog.js";
 import {
   ArrowCounterClockwiseIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
   CheckIcon,
   ListIcon,
   PlusIcon,
@@ -24,8 +30,14 @@ import { DashboardSidebar, MobileNavigation } from "./DashboardNavigation.js";
 import { DashboardWidgetGrid } from "./DashboardWidgetGrid.js";
 import { WidgetCatalog } from "./WidgetCatalog.js";
 
+const monthStep =
+  "grid size-11 place-items-center text-ink-muted transition-colors duration-500 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep";
+
 export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
-  const navigate = useNavigate();
+  const { filters } = dashboard;
+  // El futuro no tiene resumen: el mes en curso es el último.
+  const isCurrentMonth =
+    filters.month >= madridMonth(new Date(dashboard.now));
   const navigation = useNavigation();
   const [profileOpen, setProfileOpen] = useState(false);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
@@ -104,6 +116,39 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <nav
+                aria-label="Mes del resumen"
+                className="flex min-h-11 items-center border border-[#d3c8b3] bg-ivory-soft"
+              >
+                <Link
+                  to={dashboardHref(filters, { month: shiftMonth(filters.month, -1) })}
+                  preventScrollReset
+                  aria-label="Mes anterior"
+                  className={monthStep}
+                >
+                  <CaretLeftIcon size={16} aria-hidden="true" />
+                </Link>
+                <p
+                  aria-live="polite"
+                  className="min-w-[132px] px-1 text-center text-sm font-medium first-letter:uppercase"
+                >
+                  {monthLabel(filters.month)}
+                </p>
+                {isCurrentMonth ? (
+                  <span className={`${monthStep} opacity-30`}>
+                    <CaretRightIcon size={16} aria-hidden="true" />
+                  </span>
+                ) : (
+                  <Link
+                    to={dashboardHref(filters, { month: shiftMonth(filters.month, 1) })}
+                    preventScrollReset
+                    aria-label="Mes siguiente"
+                    className={monthStep}
+                  >
+                    <CaretRightIcon size={16} aria-hidden="true" />
+                  </Link>
+                )}
+              </nav>
               <button
                 type="button"
                 onClick={() => setMenuOpen(true)}
@@ -196,17 +241,6 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
       ) : null}
       {profileOpen ? (
         <ProfileDialog user={dashboard.user} onClose={closeProfile} />
-      ) : null}
-      {dashboard.transaction ? (
-        <TransactionDialog
-          transaction={dashboard.transaction}
-          onClose={() =>
-            navigate(dashboardHref(dashboard.filters, {}), {
-              preventScrollReset: true,
-              replace: true,
-            })
-          }
-        />
       ) : null}
       <WidgetCatalog
         open={catalogOpen}

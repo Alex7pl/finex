@@ -13,11 +13,3 @@ export function formatMoney(value: string) {
   const abs = amount < 0n ? -amount : amount;
   return `${amount < 0n ? "−" : ""}${(abs / 100n).toLocaleString("es-ES")},${String(abs % 100n).padStart(2, "0")} €`;
 }
-export const dateTime = (value: string) =>
-  new Intl.DateTimeFormat("es-ES", {
-    timeZone: "Europe/Madrid",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
