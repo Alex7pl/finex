@@ -301,3 +301,21 @@ test("normalizes network, HTTP, and malformed successful JSON failures", async (
     code: "InvalidJsonResponse",
   });
 });
+
+test("uses the proxy-reported scheme for the web Origin", async () => {
+  let receivedHeaders: Headers | undefined;
+  const http = createServerHttp({
+    apiUrl: "https://api.example.com/api",
+    fetchImpl: async (_input, init) => {
+      receivedHeaders = new Headers(init?.headers);
+      return Response.json({ ok: true });
+    },
+  });
+  const request = new Request("http://web.example.com/transactions", {
+    headers: { "x-forwarded-proto": "https" },
+  });
+
+  await http("/transactions", { request });
+
+  assert.equal(receivedHeaders?.get("origin"), "https://web.example.com");
+});

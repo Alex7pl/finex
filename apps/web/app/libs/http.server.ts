@@ -40,6 +40,14 @@ type HeadersWithSetCookie = Headers & {
   getSetCookie?: () => string[];
 };
 
+// Behind an HTTPS proxy (Cloud Run) the request reaches us as http://; the proxy reports the real scheme.
+function webOrigin(request: Request): string {
+  const url = new URL(request.url);
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (proto === "https" || proto === "http") url.protocol = `${proto}:`;
+  return url.origin;
+}
+
 export function decodeHttpErrorResponse(
   value: unknown,
 ): HttpErrorResponseType | null {
@@ -138,7 +146,7 @@ export function createServerHttp({
     cookieHeader: string,
   ): Promise<RefreshOutcome> => {
     const headers = new Headers({
-      origin: new URL(request.url).origin,
+      origin: webOrigin(request),
     });
     if (cookieHeader) headers.set("cookie", cookieHeader);
 
@@ -201,7 +209,7 @@ export function createServerHttp({
       headers.set("cookie", incomingCookie);
     }
     if (!headers.has("origin")) {
-      headers.set("origin", new URL(request.url).origin);
+      headers.set("origin", webOrigin(request));
     }
 
     const requestInit: RequestInit = {
