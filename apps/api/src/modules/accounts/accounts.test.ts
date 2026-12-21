@@ -88,7 +88,8 @@ test(
       CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text,
         annual_interest_rate numeric(5,2), interest_payment_rate numeric(5,2));
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, "from" uuid,
-        created_at timestamptz);
+        created_at timestamptz, category_id uuid);
+      CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, name text, color text, emoji text);
       CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid REFERENCES accounts(id) ON DELETE RESTRICT,
         amount numeric(12,2), state text);
     `);
@@ -112,6 +113,8 @@ test(
       (${id(37)},${id(25)},${a},900,'Completed'),
       (${id(38)},${id(26)},${a},800,'Completed'),
       (${id(39)},${id(26)},${foreign},100,'Completed')`;
+      await client`INSERT INTO categories VALUES (${id(40)},${user.id},'Food','#24505a',null), (${id(41)},${other},'Private',null,null)`;
+      await client`UPDATE transactions SET category_id = ${id(40)} WHERE id = ${id(22)}`;
       const run = <A, E>(effect: Effect.Effect<A, E, AccountRepository>) =>
         Effect.runPromise(
           effect.pipe(
@@ -166,10 +169,35 @@ test(
       assert.equal(consolidated.history.at(-1)?.acumulated_balance, "1040.00");
       assert.equal((await history(user.id, a)).total_balance, "740.00");
       assert.equal((await history(user.id, b)).total_balance, "300.00");
+      // Only the completed line of the Food expense counts; the pending one does not.
+      const food = { category_id: id(40), name: "Food", color: "#24505a", emoji: null };
+      assert.deepEqual(consolidated.expenses_by_category, [{ ...food, amount: "60.00", count: 1 }]);
       const empty = await history(id(99));
       assert.equal(empty.total_balance, "0.00");
       assert.equal(empty.income, "0.00");
       assert.equal(empty.history.length, 31);
+      assert.deepEqual(empty.expenses_by_category, []);
+      // Someone else's category reads as no category; a split expense counts once, by account when scoped.
+      await client`INSERT INTO transactions VALUES
+      (${id(27)}, ${user.id}, 'expense', null, '2026-10-05T12:00:00Z', ${id(41)}),
+      (${id(28)}, ${user.id}, 'expense', null, '2026-10-06T12:00:00Z', ${id(40)}),
+      (${id(29)}, ${user.id}, 'expense', null, '2026-09-29T12:00:00Z', ${id(40)})`;
+      await client`INSERT INTO transactions_splits VALUES
+      (${id(50)},${id(27)},${a},12,'Completed'),
+      (${id(51)},${id(28)},${a},30,'Completed'),
+      (${id(52)},${id(28)},${b},20,'Completed'),
+      (${id(53)},${id(29)},${a},5,'Completed')`;
+      const none = { category_id: null, name: null, color: null, emoji: null };
+      const grouped = await history(user.id);
+      assert.deepEqual(grouped.expenses_by_category, [
+        { ...food, amount: "110.00", count: 2 },
+        { ...none, amount: "12.00", count: 1 },
+      ]);
+      assert.equal(grouped.expenses, "122.00");
+      assert.deepEqual((await history(user.id, a)).expenses_by_category, [
+        { ...food, amount: "90.00", count: 2 },
+        { ...none, amount: "12.00", count: 1 },
+      ]);
       await client`INSERT INTO accounts (id,user_id,name) VALUES (${unused},${user.id},'Unused')`;
       const remove = (owner: string, accountId: string) =>
         run(

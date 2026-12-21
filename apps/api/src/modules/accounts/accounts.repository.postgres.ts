@@ -33,7 +33,7 @@ const movements = (userId: string) => sql`
       AND NOT EXISTS (SELECT 1 FROM transactions_splits s JOIN accounts a ON a.id = s.account_id
         WHERE s.transaction_id = t.id AND a.user_id <> ${userId})
   ), movements AS (
-    SELECT e.account_id, e.period, e.type, e.amount FROM (${ledgerEffects}) e WHERE e.state = 'Completed'
+    SELECT e.transaction_id, e.account_id, e.period, e.type, e.amount FROM (${ledgerEffects}) e WHERE e.state = 'Completed'
   )`;
 
 export const AccountRepositoryPostgresLayer = Layer.effect(
@@ -78,6 +78,13 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
             COALESCE(sum(amount) FILTER (WHERE period >= ${start}::timestamptz AND type = 'income'), 0) AS income,
             COALESCE(sum(-amount) FILTER (WHERE period >= ${start}::timestamptz AND type = 'expense'), 0) AS expenses
           FROM scoped
+        ), by_category AS (
+          -- Same rows as \`expenses\`, so the breakdown always adds up to it.
+          SELECT c.id, c.name, c.color, c.emoji, sum(-m.amount) AS amount, count(DISTINCT m.transaction_id)::integer AS count
+          FROM scoped m JOIN visible t ON t.id = m.transaction_id
+          LEFT JOIN categories c ON c.id = t.category_id AND c.user_id = ${userId}
+          WHERE m.period >= ${start}::timestamptz AND m.type = 'expense'
+          GROUP BY c.id, c.name, c.color, c.emoji
         ), periods AS (
           SELECT bucket FROM generate_series(
             date_trunc(${interval}, ${start}::timestamptz AT TIME ZONE 'Europe/Madrid'),
@@ -95,6 +102,9 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
         SELECT 'EUR'::text AS currency, total_balance::numeric(20,2)::text,
           initial_balance::numeric(20,2)::text, previous_change::numeric(20,2)::text AS last_period_balance,
           income::numeric(20,2)::text, expenses::numeric(20,2)::text,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('category_id', id, 'name', name, 'color', color, 'emoji', emoji,
+            'amount', amount::numeric(20,2)::text, 'count', count)
+            ORDER BY amount DESC, name NULLS LAST) FROM by_category), '[]'::jsonb) AS expenses_by_category,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('date', to_char(bucket, 'YYYY-MM-DD'),
             'change', change::numeric(20,2)::text, 'acumulated_balance', balance::numeric(20,2)::text)
             ORDER BY bucket) FROM points), '[]'::jsonb) AS history

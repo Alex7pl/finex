@@ -29,6 +29,17 @@ export class HistoryBalance extends Schema.Class<HistoryBalance>(
   last_period_balance: Schema.String,
   income: Schema.String,
   expenses: Schema.String,
+  /** Completed expenses of the period by category, largest first; they add up to `expenses`. `category_id` is null for those without one. */
+  expenses_by_category: Schema.Array(
+    Schema.Struct({
+      category_id: Schema.NullOr(Schema.String),
+      name: Schema.NullOr(Schema.String),
+      color: Schema.NullOr(Schema.String),
+      emoji: Schema.NullOr(Schema.String),
+      amount: Schema.String,
+      count: Schema.Number,
+    }),
+  ),
   history: Schema.Array(BalancePointHistory),
 }) {}
 
