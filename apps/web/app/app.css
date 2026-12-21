@@ -4,6 +4,8 @@
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-serif: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  /* Cormorant trae cifras elzevirianas por defecto (suben y bajan): los importes se leen mal. */
+  --font-serif--font-feature-settings: "lnum";
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* El hilo: cielo nocturno, marfil envejecido, terracota y oro mate. */
