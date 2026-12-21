@@ -12,5 +12,31 @@ services:
     volumes:
       - finex_pg:/var/lib/postgresql
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: apps/api/.env
+    environment:
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:-postgres://app:app@postgres:5432/finex_db}
+      WEB_ORIGIN: http://localhost:5173
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - postgres
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      PORT: 3000
+      API_URL: http://api:3000
+    ports:
+      - "127.0.0.1:5173:3000"
+    depends_on:
+      - api
+
 volumes:
   finex_pg:
