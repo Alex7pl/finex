@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { cents } from "@/shared/money.js";
 import { monthAt, monthIndex } from "@finex/shared/ledger/debt-schedule.js";
-import { currentMonth } from "../budgets/planning.validation.js";
+import { currentDate, currentMonth } from "../budgets/planning.validation.js";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { Effect, Schema } from "effect";
@@ -176,6 +176,42 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       await client`DELETE FROM budgets WHERE id = ${cap}`;
       assert.deepEqual(await names(), [["0.30", "Completed", "Trip"], ["0.70", "Completed", null]]);
     });
+    await t.test("editing replaces a movement and its lines, keeps its type and moves it to another day; deleting removes it", async () => {
+      const line = (account_id: string, amount: string, budget_id: string | null = null) => ({ account_id, amount, state: "Completed" as const, budget_id });
+      const data = { type: "expense" as const, amount: "3", category_id: expense, description: "Lunch", splits: [line(a, "3")] };
+      const movement = await run(repo.createMovement(user, { ...data, date: "2026-03-10" }));
+      const madrid = async (id: string) => (await client`SELECT to_char(created_at AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD') AS day,
+        to_char(created_at AT TIME ZONE 'Europe/Madrid', 'HH24:MI:SS.US') AS time, created_at <= now() AS past FROM transactions WHERE id = ${id}`)[0]!;
+      const created = await madrid(movement);
+      assert.equal(created.day, "2026-03-10");
+      await run(repo.updateMovement(user, movement, { ...data, amount: "5", description: "Dinner", category_id: null, date: "2026-07-01",
+        splits: [line(a, "2"), line(b, "3", goal)] }));
+      const edited = await run(transactions.findById(user, movement));
+      assert.deepEqual([edited?.amount, edited?.description, edited?.category_id], ["5.00", "Dinner", null]);
+      assert.deepEqual(edited?.splits.map((s) => [s.account.id, s.amount, s.budget?.name ?? null]).sort(), [[a, "2.00", null], [b, "3.00", "Trip"]].sort());
+      // Another day at the same time in Madrid, across a clock change; without a date nothing moves.
+      assert.deepEqual(await madrid(movement), { ...created, day: "2026-07-01" });
+      await run(repo.updateMovement(user, movement, data));
+      assert.equal((await madrid(movement)).day, "2026-07-01");
+      await client`UPDATE transactions SET created_at = '2026-03-10T22:59:59Z' WHERE id = ${movement}`;
+      const today = currentDate();
+      await run(repo.updateMovement(user, movement, { ...data, date: today }));
+      assert.equal((await madrid(movement)).past, true);
+      await rejected(repo.updateMovement(user, movement, { ...data, type: "income", category_id: income }));
+      await rejected(repo.updateMovement(user, movement, { ...data, splits: [line(foreign, "3")] }));
+      await rejected(repo.updateMovement(user, movement, { ...data, amount: "4" }));
+      await rejected(repo.updateMovement(other, movement, data), "TransactionNotFound");
+      await rejected(repo.deleteMovement(other, movement), "TransactionNotFound");
+      const transfer = await run(repo.createTransfer(user, { type: "transfer", amount: "1", description: null, from_account_id: a, splits: [line(b, "1")] }));
+      await run(repo.updateMovement(user, transfer, { type: "transfer", amount: "2", description: "Back", from_account_id: b, splits: [line(a, "2")] }));
+      const turned = await run(transactions.findById(user, transfer));
+      assert.deepEqual([turned?.from_account?.id, turned?.splits[0]?.account.id, turned?.amount], [b, a, "2.00"]);
+      await rejected(repo.updateMovement(user, transfer, { type: "transfer", amount: "2", description: null, from_account_id: a, splits: [line(a, "2")] }));
+      for (const id of [movement, transfer]) await run(repo.deleteMovement(user, id));
+      assert.equal(await run(transactions.findById(user, movement)), null);
+      assert.equal((await client`SELECT count(*)::int AS n FROM transactions_splits WHERE transaction_id IN (${movement}, ${transfer})`)[0]!.n, 0);
+      await rejected(repo.deleteMovement(user, movement), "TransactionNotFound");
+    });
     const one = async (kind: "debt" | "income", source: string, month?: string) =>
       Schema.decodeUnknownSync(SourceDto)((await run(repo.list(user, kind, source, month)))[0]);
     const completed = (amount: string) => ({ amount, splits: [{ account_id: a, amount, state: "Completed" as const }] });
@@ -204,6 +240,26 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       await backdate(debt, 1);
       assert.equal((await pay()).interest_amount, "20.23");
       assert.equal((await one("debt", debt)).remaining_amount, "7612.98");
+    });
+    await t.test("editing a debt payment keeps its interest, covers it and cannot pay past the debt; deleting it brings the capital back", async () => {
+      const edit = (id: string, amount: string) => repo.updateMovement(user, id, { type: "expense", description: "Loan", category_id: null, ...completed(amount) });
+      const debt = await run(repo.save(user, "debt", { ...loan, amount: "100.00", capital: "1000", interest_rate: "12" }));
+      const payment = await run(repo.accrue(user, "debt", debt, {}));
+      await run(edit(payment, "210.00"));
+      const data = await run(transactions.findById(user, payment));
+      assert.deepEqual([data?.interest_amount, data?.debt_id, (await one("debt", debt)).remaining_amount], ["10.00", debt, "800.00"]);
+      await rejected(edit(payment, "9.99"));
+      await rejected(edit(payment, "1010.01"));
+      await run(edit(payment, "1010.00"));
+      assert.equal((await one("debt", debt)).remaining_amount, "0.00");
+      await run(repo.deleteMovement(user, payment));
+      assert.equal((await one("debt", debt)).remaining_amount, "1000.00");
+      const fixed = await run(repo.save(user, "debt", { ...loan, amount: "40.00", capital: "100", interests: "10" }));
+      const first = await run(repo.accrue(user, "debt", fixed, {}));
+      await run(repo.accrue(user, "debt", fixed, {}));
+      await rejected(edit(first, "70.01"));
+      await run(edit(first, "70.00"));
+      assert.equal((await one("debt", fixed)).payoff_amount, "0.00");
     });
     await t.test("a rate debt projects its installments and cannot be paid past what settles it", async () => {
       const debt = await run(repo.save(user, "debt", { ...loan, amount: "400.00", capital: "1200", interest_rate: "12" }));

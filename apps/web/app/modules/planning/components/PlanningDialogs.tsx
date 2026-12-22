@@ -1,10 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import { notify } from "@/libs/notifications.js";
-import { Actions, FormError } from "../../accounts/components/AccountDialogs.js";
+import { parseAmountInput } from "../../accounts/accounts.form.js";
+import { Actions, FormError, Outcome } from "../../accounts/components/AccountDialogs.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
+import { formatMoney } from "../../dashboard/dashboard-money.js";
 import { periodOptions, planningCopy } from "../planning.copy.js";
+import { limitOutcome } from "../planning.metrics.js";
 import type { PlanningActionData, PlanningDirection } from "../planning.types.js";
 
 /* Cada diálogo envía a la acción de su página; al terminar bien, avisa y se cierra.
@@ -24,28 +27,46 @@ function usePlanningFetcher(onDone: (id?: string) => void) {
   return { fetcher, pending: fetcher.state !== "idle", error };
 }
 
-export function CreatePlanningDialog({
+export function PlanningFormDialog({
   direction,
+  budget,
   onClose,
-  onCreated,
+  onSaved,
 }: {
   direction: PlanningDirection;
+  /** El que se cambia; sin él, se crea uno. */
+  budget?: BudgetDto;
   onClose: () => void;
-  /** Recibe el id del recién creado, para dejarlo elegido. */
-  onCreated: (id?: string) => void;
+  /** Recibe el id del guardado, para dejarlo elegido. */
+  onSaved: (id?: string) => void;
 }) {
   const copy = planningCopy[direction];
-  const { fetcher, pending, error } = usePlanningFetcher(onCreated);
+  const { fetcher, pending, error } = usePlanningFetcher(onSaved);
+  const [limit, setLimit] = useState(
+    budget ? formatMoney(budget.limit).replace(" €", "") : "",
+  );
+  const [period, setPeriod] = useState<string | null>(
+    budget ? budget.period : periodOptions[0].value,
+  );
+  const parsed = budget ? parseAmountInput(limit) : null;
+  // Con otro periodo cambia también lo gastado, y eso solo lo sabe la API.
+  const samePeriod = budget?.direction === "saving" || period === budget?.period;
   return (
-    <DashboardDialog title={copy.create} onClose={onClose}>
+    <DashboardDialog title={budget ? copy.edit : copy.create} onClose={onClose}>
       <fetcher.Form method="post" action={copy.path} className="flex flex-col gap-5">
-        <input type="hidden" name="intent" value="create-budget" />
+        <input
+          type="hidden"
+          name="intent"
+          value={budget ? "update-budget" : "create-budget"}
+        />
+        {budget ? <input type="hidden" name="budget_id" value={budget.id} /> : null}
         <label className="flex flex-col gap-2 text-sm font-medium">
           Nombre
           <input
             name="name"
             required
             maxLength={60}
+            defaultValue={budget?.name ?? undefined}
             autoComplete="off"
             placeholder={copy.namePlaceholder}
             className="field px-3 font-normal"
@@ -59,6 +80,8 @@ export function CreatePlanningDialog({
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
+            value={limit}
+            onChange={(event) => setLimit(event.target.value)}
             className="field min-h-14 px-3 font-serif text-[28px] font-normal tabular-nums"
           />
         </label>
@@ -66,13 +89,15 @@ export function CreatePlanningDialog({
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Se reinicia</legend>
             <div className="flex flex-wrap gap-2">
-              {periodOptions.map((option, index) => (
+              {periodOptions.map((option) => (
                 <label key={option.value} className="cursor-pointer">
                   <input
                     type="radio"
                     name="period"
                     value={option.value}
-                    defaultChecked={index === 0}
+                    required
+                    checked={period === option.value}
+                    onChange={() => setPeriod(option.value)}
                     className="peer sr-only"
                   />
                   <span className="flex min-h-11 items-center rounded-control border border-stone-strong px-3.5 text-[13px] transition-colors duration-500 peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-gold-deep">
@@ -83,12 +108,19 @@ export function CreatePlanningDialog({
             </div>
           </fieldset>
         ) : null}
+        {budget && !samePeriod ? (
+          <p role="status" className="text-[13px] text-ink-muted">
+            Al guardar se contará lo gastado en el nuevo periodo.
+          </p>
+        ) : budget && parsed ? (
+          <Outcome cells={[limitOutcome(budget, parsed)]} />
+        ) : null}
         <FormError message={error} />
         <Actions
           onCancel={onClose}
           pending={pending}
-          label={copy.submit}
-          pendingLabel={copy.submitting}
+          label={budget ? "Guardar cambios" : copy.submit}
+          pendingLabel={budget ? "Guardando…" : copy.submitting}
         />
       </fetcher.Form>
     </DashboardDialog>

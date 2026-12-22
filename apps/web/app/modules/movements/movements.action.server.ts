@@ -2,6 +2,7 @@ import { data } from "react-router";
 import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import { mergeResponseCookies } from "@/libs/http.server.js";
+import { isAccountColor } from "../accounts/accounts.form.js";
 import { movementsApi, type MovementsApi } from "./movements.api.server.js";
 import { movementPayload, parseDraft } from "./movements.form.js";
 import type {
@@ -12,9 +13,12 @@ import type {
 const isUuid = Schema.is(Schema.UUID);
 const intents: readonly MovementsIntent[] = [
   "create-movement",
+  "update-movement",
+  "delete-movement",
   "settle",
   "set-category",
   "create-category",
+  "update-category",
 ];
 
 const text = (form: FormData, name: string) => {
@@ -39,6 +43,13 @@ const apiMessages: Record<MovementsIntent, Partial<Record<number, string>>> = {
   "create-movement": {
     400: "No se pudo guardar el movimiento. Revisa las cuentas, los importes y a qué presupuesto u objetivo cuenta cada línea.",
   },
+  "update-movement": {
+    400: "No se pudo guardar el movimiento. Revisa las cuentas, los importes y a qué presupuesto u objetivo cuenta cada línea. Si paga una deuda, no puede superar lo que queda.",
+    404: "Ese movimiento ya no existe. Recarga la página.",
+  },
+  "delete-movement": {
+    404: "Ese movimiento ya no existe. Recarga la página.",
+  },
   settle: {
     400: "No se pudo completar esa línea.",
     404: "Ese movimiento ya no existe. Recarga la página.",
@@ -49,6 +60,10 @@ const apiMessages: Record<MovementsIntent, Partial<Record<number, string>>> = {
   },
   "create-category": {
     400: "No se pudo crear la categoría. Usa un nombre de hasta 100 caracteres.",
+  },
+  "update-category": {
+    400: "Revisa el nombre y el color de la categoría.",
+    404: "Esa categoría ya no existe. Recarga la página.",
   },
 };
 
@@ -80,11 +95,17 @@ export function createMovementsAction(api: MovementsApi = movementsApi) {
         { headers },
       );
     try {
-      if (intent === "create-movement") {
+      if (intent === "create-movement" || intent === "update-movement") {
         const draft = parseDraft(text(form, "draft"));
         if (!draft) return reply(intent, "No se pudo leer el formulario. Vuelve a intentarlo.");
         const result = movementPayload(draft);
         if (!result.ok) return reply(intent, result.message);
+        if (intent === "update-movement") {
+          const id = text(form, "movement_id");
+          if (!isUuid(id)) return reply(intent, "Ese movimiento no existe.");
+          keep((await api.updateMovement(request, id, result.payload)).headers);
+          return done("Cambios guardados.");
+        }
         keep((await api.createMovement(request, result.payload)).headers);
         return done("Movimiento guardado.");
       }
@@ -115,8 +136,32 @@ export function createMovementsAction(api: MovementsApi = movementsApi) {
         });
       }
 
+      if (intent === "update-category") {
+        const id = text(form, "category_id");
+        const name = text(form, "name");
+        const color = text(form, "color");
+        if (!isUuid(id)) return reply(intent, "Esa categoría no existe.");
+        if (!name || name.length > 100)
+          return reply(intent, "Ponle a la categoría un nombre de hasta 100 caracteres.");
+        // Sin color se conserva el que tenía.
+        if (color && !isAccountColor(color))
+          return reply(intent, "Elige uno de los colores.");
+        const updated = await api.updateCategory(
+          request,
+          id,
+          color ? { name, color } : { name },
+        );
+        keep(updated.headers);
+        return done(`Categoría ${updated.data.name} actualizada.`);
+      }
+
       const movementId = text(form, "movement_id");
       if (!isUuid(movementId)) return reply(intent, "Ese movimiento no existe.");
+
+      if (intent === "delete-movement") {
+        keep((await api.deleteMovement(request, movementId)).headers);
+        return done("Movimiento eliminado.");
+      }
 
       if (intent === "set-category") {
         const categoryId = text(form, "category_id");

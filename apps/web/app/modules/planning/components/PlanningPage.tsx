@@ -7,6 +7,7 @@ import {
   DashboardSidebar,
   MobileNavigation,
 } from "../../dashboard/components/DashboardNavigation.js";
+import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
 import { cents } from "../../dashboard/dashboard-money.js";
 import { MovementDialog } from "../../movements/components/MovementDialog.js";
@@ -21,8 +22,8 @@ import {
 import type { PlanningData, PlanningStatus } from "../planning.types.js";
 import { PlanningDetail } from "./PlanningDetail.js";
 import {
-  CreatePlanningDialog,
   DeletePlanningDialog,
+  PlanningFormDialog,
 } from "./PlanningDialogs.js";
 
 const segmentColors = ["#24505a", "#b38a4e", "#a9502c", "#15313a", "#7a5a2a", "#8c8269"];
@@ -36,18 +37,23 @@ export function PlanningPage({ data }: { data: PlanningData }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [dialog, setDialog] = useState<"create" | "delete" | "movement" | null>(null);
-  const closeDialog = useCallback(() => setDialog(null), []);
+  // Se guarda el que se edita: al cambiarlo puede dejar de cumplir el filtro y no estar a la vista.
+  const [editing, setEditing] = useState<BudgetDto | null>(null);
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    setEditing(null);
+  }, []);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
-  const created = useCallback(
+  const saved = useCallback(
     (id?: string) => {
-      setDialog(null);
-      // The new one shows whatever the filter was, and comes selected.
+      closeDialog();
+      // The saved one shows whatever the filter was, and comes selected.
       if (id)
         navigate(planningHref(copy.path, { status: "all", selected: id }), {
           preventScrollReset: true,
         });
     },
-    [navigate, copy.path],
+    [navigate, copy.path, closeDialog],
   );
 
   const visible = items.filter(matchesStatus(status));
@@ -280,6 +286,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   movements={data.movements}
                   today={today}
                   onAct={() => setDialog("movement")}
+                  onEdit={() => setEditing(selected)}
                   onDelete={() => setDialog("delete")}
                 />
               ) : (
@@ -297,7 +304,15 @@ export function PlanningPage({ data }: { data: PlanningData }) {
         onOpenProfile={() => setProfileOpen(true)}
       />
       {dialog === "create" ? (
-        <CreatePlanningDialog direction={direction} onClose={closeDialog} onCreated={created} />
+        <PlanningFormDialog direction={direction} onClose={closeDialog} onSaved={saved} />
+      ) : null}
+      {editing ? (
+        <PlanningFormDialog
+          direction={direction}
+          budget={editing}
+          onClose={closeDialog}
+          onSaved={saved}
+        />
       ) : null}
       {dialog === "delete" && selected ? (
         <DeletePlanningDialog budget={selected} onClose={closeDialog} />

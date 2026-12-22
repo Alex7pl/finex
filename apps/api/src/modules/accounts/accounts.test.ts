@@ -11,7 +11,7 @@ import {
 } from "@finex/shared/accounts/accounts.schema.js";
 import { AccountRepository } from "./accounts.repository.js";
 import { AccountRepositoryPostgresLayer } from "./accounts.repository.postgres.js";
-import { getAccountById, getHistoryBalance } from "./accounts.service.js";
+import { getAccountById, getHistoryBalance, updateAccount } from "./accounts.service.js";
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -29,6 +29,7 @@ test("account reads validate dates and ownership before exposing detail or histo
       return Effect.die("Not expected");
     },
     createAccount: () => Effect.die("Not expected"),
+    updateAccount: () => Effect.succeed(false),
     deleteAccount: () => Effect.die("Not expected"),
   };
   const run = <A, E>(
@@ -56,6 +57,13 @@ test("account reads validate dates and ownership before exposing detail or histo
     if (invalid._tag === "Left")
       assert.equal(invalid.left._tag, "ValidationError");
   }
+  // The balance and empty updates are refused; someone else's account is not found.
+  for (const input of [{}, { balance: "1" }, { name: " " }, { color: "red" }]) {
+    const invalid = await run(updateAccount(id(10), input));
+    assert.equal(invalid._tag === "Left" && invalid.left._tag, "ValidationError");
+  }
+  const unowned = await run(updateAccount(id(10), { name: "Mine" }));
+  assert.equal(unowned._tag === "Left" && unowned.left._tag, "AccountNotFound");
   const foreign = await run(
     getHistoryBalance({
       dateFrom: "2026-10-01T00:00:00Z",
@@ -86,7 +94,7 @@ test(
     try {
       await client.unsafe(`
       CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text,
-        annual_interest_rate numeric(5,2), interest_payment_rate numeric(5,2));
+        annual_interest_rate numeric(5,2), interest_payment_rate numeric(5,2), updated_at timestamptz);
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, "from" uuid,
         created_at timestamptz, category_id uuid);
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, name text, color text, emoji text);
@@ -198,6 +206,13 @@ test(
         { ...food, amount: "90.00", count: 2 },
         { ...none, amount: "12.00", count: 1 },
       ]);
+      const update = (owner: string, input: { name?: string; color?: string }) =>
+        run(Effect.flatMap(AccountRepository, (repo) => repo.updateAccount(owner, a, input)));
+      assert.equal(await update(other, { name: "Stolen" }), false);
+      assert.equal(await update(user.id, { name: "Renamed" }), true);
+      assert.equal(await update(user.id, { color: "#24505a" }), true);
+      const [renamed] = await client`SELECT name, color FROM accounts WHERE id = ${a}`;
+      assert.deepEqual([renamed!.name, renamed!.color], ["Renamed", "#24505a"]);
       await client`INSERT INTO accounts (id,user_id,name) VALUES (${unused},${user.id},'Unused')`;
       const remove = (owner: string, accountId: string) =>
         run(

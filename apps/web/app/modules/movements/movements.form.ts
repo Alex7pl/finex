@@ -1,8 +1,12 @@
 import { Schema } from "effect";
 import { parseAmountInput } from "../accounts/accounts.form.js";
-import { cents, decimal } from "../dashboard/dashboard-money.js";
+import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
+import { cents, decimal, formatMoney } from "../dashboard/dashboard-money.js";
+import { madridDay } from "./movements.format.js";
 
-/* Formulario de «Nuevo movimiento». Las mismas reglas deciden si el botón de
+/* Formulario para crear y editar movimientos. Las mismas reglas deciden si el botón de
    guardar está activo y lo que acepta la acción del servidor. */
 
 export type MovementType = "expense" | "income" | "transfer";
@@ -15,6 +19,8 @@ export interface MovementLine {
 }
 export interface MovementDraft {
   type: MovementType;
+  /** Día en Madrid, `YYYY-MM-DD`. */
+  date: string;
   total: string;
   description: string;
   /** Cuenta de la que sale una transferencia. */
@@ -26,6 +32,7 @@ export interface MovementDraft {
 export type MovementPayload =
   | {
       type: "expense" | "income";
+      date: string;
       amount: string;
       description: string | null;
       category_id: string | null;
@@ -33,6 +40,7 @@ export type MovementPayload =
     }
   | {
       type: "transfer";
+      date: string;
       amount: string;
       description: string | null;
       from_account_id: string;
@@ -40,6 +48,110 @@ export type MovementPayload =
     };
 
 const isUuid = Schema.is(Schema.UUID);
+const isDate = (value: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+const unsigned = (value: string) => value.replace(/^-/, "");
+const inputMoney = (value: string) => formatMoney(unsigned(value)).replace(" €", "");
+
+/* El formulario relleno con un movimiento que ya existe. */
+export function draftFrom(movement: TransactionDetail): MovementDraft {
+  return {
+    type: movement.type,
+    date: madridDay(new Date(movement.created_at)),
+    total: inputMoney(movement.amount),
+    description: movement.description ?? "",
+    from: movement.from_account?.id ?? "",
+    lines: movement.splits.map((line) => ({
+      account: line.account.id,
+      amount: inputMoney(line.amount),
+      budget: line.budget?.id ?? "",
+      pending: line.state === "Pending",
+    })),
+    category: movement.category_id,
+  };
+}
+
+/* Lo que cambia el saldo de cada cuenta: solo cuentan las líneas completadas. */
+function accountEffects(
+  type: MovementType,
+  from: string,
+  lines: readonly { account: string; amount: bigint; pending: boolean }[],
+) {
+  const effects = new Map<string, bigint>();
+  const add = (id: string, amount: bigint) => effects.set(id, (effects.get(id) ?? 0n) + amount);
+  for (const line of lines) {
+    const amount = line.pending ? 0n : line.amount;
+    add(line.account, type === "expense" ? -amount : amount);
+    if (type === "transfer" && from) add(from, -amount);
+  }
+  return effects;
+}
+
+/* Saldo de las cuentas que toca la edición, ahora y al guardar; nada si el borrador no es válido. */
+export function editedBalances(
+  movement: TransactionDetail,
+  draft: MovementDraft,
+  accounts: readonly UpdatedAccount[],
+) {
+  if (!movementPayload(draft).ok) return [];
+  const before = accountEffects(
+    movement.type,
+    movement.from_account?.id ?? "",
+    movement.splits.map((line) => ({
+      account: line.account.id,
+      amount: cents(unsigned(line.amount)),
+      pending: line.state === "Pending",
+    })),
+  );
+  const amounts = lineAmounts(draft);
+  const after = accountEffects(
+    draft.type,
+    draft.from,
+    draft.lines.map((line, index) => ({ ...line, amount: amounts[index]! })),
+  );
+  return accounts
+    .filter((account) => before.has(account.id) || after.has(account.id))
+    .map((account) => {
+      const change = (after.get(account.id) ?? 0n) - (before.get(account.id) ?? 0n);
+      return { account, change, balance: decimal(cents(account.balance) + change) };
+    });
+}
+
+/* Editar el pago de una deuda: sus intereses no cambian y no puede pagar más de lo que queda.
+   `left` es lo que quedará por pagar, o nada si la deuda no tiene fin. */
+export function editedDebt(
+  movement: TransactionDetail,
+  debt: SourceDto,
+  draft: MovementDraft,
+): { ok: true; left: string | null } | { ok: false; message: string } {
+  const total = parseAmountInput(draft.total);
+  if (!total) return { ok: true, left: null };
+  const old = cents(unsigned(movement.amount));
+  const extra = cents(total) - old;
+  const interest = movement.interest_amount ?? "0";
+  if (cents(total) < cents(interest))
+    return {
+      ok: false,
+      message: `El pago tiene que cubrir al menos sus intereses, ${formatMoney(interest)}.`,
+    };
+  if (debt.remaining_amount === null) return { ok: true, left: null };
+  // Con tipo de interés cuenta todo lo registrado; sin él, solo lo ya pagado.
+  const byRate = debt.interest_rate !== null && debt.payment_type === "installments";
+  const room = cents((byRate ? debt.remaining_amount : debt.payoff_amount) ?? "0");
+  if (extra > 0n && extra > room)
+    return {
+      ok: false,
+      message: `Es más de lo que debes. Como mucho, ${formatMoney(decimal(old + room))}.`,
+    };
+  const amounts = lineAmounts(draft);
+  const paid =
+    draft.lines.reduce((sum, line, index) => sum + (line.pending ? 0n : (amounts[index] ?? 0n)), 0n) -
+    movement.splits.reduce(
+      (sum, line) => sum + (line.state === "Pending" ? 0n : cents(unsigned(line.amount))),
+      0n,
+    );
+  return { ok: true, left: decimal(cents(debt.remaining_amount) - (byRate ? extra : paid)) };
+}
 
 /* Importe de cada línea en céntimos. La última se lleva lo que falta hasta el total;
    `null` es un importe sin escribir o mal escrito. */
@@ -60,6 +172,9 @@ export function movementPayload(
   const fail = (message: string) => ({ ok: false as const, message });
   const total = parseAmountInput(draft.total);
   if (!total) return fail("Escribe el importe total, por ejemplo 250,00.");
+  if (!isDate(draft.date) || draft.date < "1970-01-01") return fail("Elige la fecha del movimiento.");
+  if (draft.date > madridDay(new Date()))
+    return fail("La fecha no puede ser futura. Si aún no ha pasado, marca la línea como pendiente.");
   const description = draft.description.trim();
   if (description.length > 200)
     return fail("El concepto admite hasta 200 caracteres.");
@@ -96,6 +211,7 @@ export function movementPayload(
       ok: true,
       payload: {
         type: "transfer",
+        date: draft.date,
         amount: total,
         description: description || null,
         from_account_id: draft.from,
@@ -109,6 +225,7 @@ export function movementPayload(
     ok: true,
     payload: {
       type: draft.type,
+      date: draft.date,
       amount: total,
       description: description || null,
       category_id: draft.category,
@@ -126,6 +243,7 @@ export function parseDraft(raw: string): MovementDraft | null {
     const value = JSON.parse(raw) as Partial<MovementDraft>;
     if (
       !["expense", "income", "transfer"].includes(value.type as string) ||
+      typeof value.date !== "string" ||
       typeof value.total !== "string" ||
       typeof value.description !== "string" ||
       typeof value.from !== "string" ||
@@ -144,6 +262,7 @@ export function parseDraft(raw: string): MovementDraft | null {
     if (lines.some((line) => line === null)) return null;
     return {
       type: value.type as MovementType,
+      date: value.date,
       total: value.total,
       description: value.description,
       from: value.from,

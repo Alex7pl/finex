@@ -10,6 +10,7 @@ import type { AccountsActionData, AccountsIntent } from "./accounts.types.js";
 const isUuid = Schema.is(Schema.UUID);
 const intents: readonly AccountsIntent[] = [
   "create-account",
+  "update-account",
   "transfer",
   "delete-account",
 ];
@@ -35,6 +36,10 @@ function reply(
 const apiMessages: Record<AccountsIntent, Partial<Record<number, string>>> = {
   "create-account": {
     400: "Revisa el nombre y el color de la cuenta.",
+  },
+  "update-account": {
+    400: "Revisa el nombre y el color de la cuenta.",
+    404: "Esa cuenta ya no existe.",
   },
   transfer: {
     400: "No se pudo hacer la transferencia. Revisa las cuentas y el importe.",
@@ -65,13 +70,28 @@ export function createAccountsAction(api: AccountsApi = accountsApi) {
     if (!intents.includes(intent)) throw new ApiError(400, "InvalidAction");
     const headers = new Headers();
     try {
-      if (intent === "create-account") {
+      if (intent === "create-account" || intent === "update-account") {
         const name = text(form, "name");
         const color = text(form, "color");
         if (!name || name.length > 60)
           return reply(intent, "Ponle a la cuenta un nombre de hasta 60 caracteres.");
-        if (!isAccountColor(color))
+        // Al editar, sin color se conserva el que tenía.
+        const keepsColor = intent === "update-account" && !color;
+        if (!keepsColor && !isAccountColor(color))
           return reply(intent, "Elige uno de los colores.");
+        if (intent === "update-account") {
+          const id = text(form, "account_id");
+          if (!isUuid(id)) return reply(intent, "Esa cuenta no existe.");
+          const updated = await api.updateAccount(
+            request,
+            id,
+            keepsColor ? { name } : { name, color },
+          );
+          return data<AccountsActionData>(
+            { ok: true, intent, message: `${updated.data.name} actualizada.` },
+            { headers: updated.headers },
+          );
+        }
         const result = await api.createAccount(request, { name, color });
         return data<AccountsActionData>(
           { ok: true, intent, message: `${result.data.name} creada.` },

@@ -1,6 +1,7 @@
 import {
   CaretDownIcon,
   MagnifyingGlassIcon,
+  PencilSimpleIcon,
   PlusIcon,
 } from "@phosphor-icons/react";
 import { useId, useRef, useState } from "react";
@@ -30,7 +31,8 @@ const optionClass =
   "flex min-h-10 w-full items-center gap-2 px-3 text-left hover:bg-parchment aria-pressed:bg-parchment aria-pressed:font-medium";
 
 /* Desplegable con buscador. El valor lo guarda quien lo usa; con `onCreate`
-   ofrece crear una opción nueva, y es quien lo usa quien la crea y la selecciona. */
+   ofrece crear una opción nueva, y es quien lo usa quien la crea y la selecciona.
+   Con `onEdit`, cada opción lleva un lápiz. */
 export function SearchSelect({
   label,
   name,
@@ -38,6 +40,7 @@ export function SearchSelect({
   value,
   onChange,
   onCreate,
+  onEdit,
   emptyLabel = "Ninguna",
   up = false,
 }: {
@@ -47,6 +50,7 @@ export function SearchSelect({
   value: string | null;
   onChange: (value: string | null) => void;
   onCreate?: (label: string) => void;
+  onEdit?: (value: string) => void;
   emptyLabel?: string;
   /** Abre el panel hacia arriba, para cuando queda al final de un diálogo. */
   up?: boolean;
@@ -145,7 +149,7 @@ export function SearchSelect({
               </li>
             )}
             {matches.map((option) => (
-              <li key={option.value}>
+              <li key={option.value} className="flex">
                 <button
                   type="button"
                   aria-pressed={option.value === value}
@@ -154,6 +158,17 @@ export function SearchSelect({
                 >
                   {option.label}
                 </button>
+                {onEdit ? (
+                  <button
+                    type="button"
+                    aria-label={`Editar ${option.label}`}
+                    title="Editar"
+                    onClick={() => done(() => onEdit(option.value))}
+                    className="grid size-10 shrink-0 place-items-center text-ink-soft hover:bg-parchment"
+                  >
+                    <PencilSimpleIcon aria-hidden="true" size={16} />
+                  </button>
+                ) : null}
               </li>
             ))}
             {create ? (

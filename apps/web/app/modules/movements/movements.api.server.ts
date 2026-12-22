@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { CategoryDto } from "@finex/shared/categories/categories.schema.js";
+import { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
 import {
   TransactionDetail,
   TransactionList,
@@ -105,6 +106,9 @@ export function createMovementsApi(client: ServerHttpClient) {
             )
           : Promise.resolve(null),
       ]);
+      const debt = detail?.debt_id
+        ? await read(`/debts/${detail.debt_id}`, SourceDto)
+        : null;
       return {
         data: {
           user,
@@ -113,6 +117,7 @@ export function createMovementsApi(client: ServerHttpClient) {
           budgets: [...budgets.items],
           list,
           detail,
+          debt,
           filters,
         },
         headers,
@@ -122,6 +127,15 @@ export function createMovementsApi(client: ServerHttpClient) {
       send(request, `/transactions/${id}`, TransactionDetail),
     createMovement: (request: Request, body: MovementPayload) =>
       send(request, "/transactions", TransactionDetail, "POST", body),
+    updateMovement: (request: Request, id: string, body: MovementPayload) =>
+      send(request, `/transactions/${id}`, TransactionDetail, "PUT", body),
+    async deleteMovement(request: Request, id: string) {
+      const result = await client<unknown>(`/transactions/${id}`, {
+        request,
+        method: "DELETE",
+      });
+      return { headers: result.headers };
+    },
     settle: (request: Request, id: string, splits: readonly SettleLine[]) =>
       send(request, `/transactions/${id}/splits`, TransactionDetail, "PUT", {
         splits,
@@ -134,6 +148,11 @@ export function createMovementsApi(client: ServerHttpClient) {
       request: Request,
       body: { name: string; kind: "income" | "expense" },
     ) => send(request, "/categories", CategoryDto, "POST", body),
+    updateCategory: (
+      request: Request,
+      id: string,
+      body: { name: string; color?: string },
+    ) => send(request, `/categories/${id}`, CategoryDto, "PATCH", body),
   };
 }
 

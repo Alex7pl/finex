@@ -32,6 +32,7 @@ function fakeApi(overrides: Partial<AccountsApi>): AccountsApi {
     load: unexpected,
     getAccount: unexpected,
     createAccount: unexpected,
+    updateAccount: unexpected,
     createTransfer: unexpected,
     deleteAccount: unexpected,
     ...overrides,
@@ -197,4 +198,28 @@ test("delete explains accounts in use and lets the route handle unexpected API e
       request: post(fields, "https://evil.example.com"),
     }),
   );
+});
+
+test("editing an account sends its name and color, and keeps a color outside the palette", async () => {
+  const sent: unknown[] = [];
+  const action = createAccountsAction(
+    fakeApi({
+      updateAccount: async (_request, id, input) => {
+        sent.push([id, input]);
+        return { data: { ...account, ...input }, headers: new Headers() };
+      },
+    }),
+  );
+  const fields = { intent: "update-account", account_id: accountId, name: " Nómina ", color: "#b38a4e" };
+  assert.deepEqual((await body(await action(post(fields)))).data, {
+    ok: true, intent: "update-account", message: "Nómina actualizada.",
+  });
+  await action(post({ ...fields, color: "" }));
+  assert.deepEqual(sent, [
+    [accountId, { name: "Nómina", color: "#b38a4e" }],
+    [accountId, { name: "Nómina" }],
+  ]);
+  for (const invalid of [{ name: "" }, { color: "#ffffff" }, { account_id: "nope" }])
+    assert.equal((await body(await action(post({ ...fields, ...invalid })))).status, 400);
+  assert.equal(sent.length, 2);
 });

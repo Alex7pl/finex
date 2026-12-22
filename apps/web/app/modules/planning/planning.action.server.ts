@@ -11,11 +11,19 @@ import type {
 } from "./planning.types.js";
 
 const isUuid = Schema.is(Schema.UUID);
-const intents: readonly PlanningIntent[] = ["create-budget", "delete-budget"];
+const intents: readonly PlanningIntent[] = [
+  "create-budget",
+  "update-budget",
+  "delete-budget",
+];
 
 /* Errores de la API que el formulario puede explicar; el resto lo gestiona la ruta. */
 const apiMessages: Record<PlanningIntent, Partial<Record<number, string>>> = {
   "create-budget": { 400: "Revisa el nombre y el importe." },
+  "update-budget": {
+    400: "Revisa el nombre y el importe.",
+    404: "Ya no existe. Recarga la página.",
+  },
   "delete-budget": { 404: "Ya no existe. Recarga la página." },
 };
 
@@ -51,6 +59,26 @@ export function createPlanningAction(
       const id = form.get("budget_id");
       if (typeof id !== "string" || !isUuid(id))
         return reply("Ya no existe. Recarga la página.");
+      if (intent === "update-budget") {
+        const parsed = parseCreateForm(direction, form);
+        if (!parsed.ok) return reply(parsed.message);
+        const { name, limit, period } = parsed.body;
+        // Un objetivo no elige periodo en el formulario, así que el suyo no se toca.
+        const result = await api.updateBudget(
+          request,
+          id,
+          direction === "saving" ? { name, limit } : { name, limit, period },
+        );
+        return data<PlanningActionData>(
+          {
+            ok: true,
+            intent,
+            message: `${result.data.name ?? copy.fallbackName} actualizado.`,
+            id,
+          },
+          { headers: result.headers },
+        );
+      }
       const result = await api.deleteBudget(request, id);
       const name = form.get("budget_name");
       return data<PlanningActionData>(

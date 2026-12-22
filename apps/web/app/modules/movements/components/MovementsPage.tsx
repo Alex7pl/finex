@@ -1,5 +1,7 @@
 import { ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
+import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
 import { PaintDefs } from "@/components/art/Paint.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
@@ -10,21 +12,29 @@ import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
 import { cents, formatMoney } from "../../dashboard/dashboard-money.js";
 import { periods } from "../movements.filters.js";
 import type { MovementsData } from "../movements.types.js";
+import { DeleteMovementDialog } from "./DeleteMovementDialog.js";
 import { MovementDetail } from "./MovementDetail.js";
 import { MovementDialog } from "./MovementDialog.js";
 import { MovementFiltersBar } from "./MovementFiltersBar.js";
 import { MovementList } from "./MovementList.js";
 
+/* El diálogo guarda su movimiento: al eliminarlo, el detalle desaparece antes de que se cierre. */
+type OpenDialog =
+  | { kind: "create" }
+  | { kind: "edit"; movement: TransactionDetail; debt: SourceDto | null }
+  | { kind: "delete"; movement: TransactionDetail }
+  | null;
+
 const signed = (value: string) =>
   `${cents(value) > 0n ? "+" : ""}${formatMoney(value)}`;
 
 export function MovementsPage({ data }: { data: MovementsData }) {
-  const { user, list, filters, accounts } = data;
+  const { user, list, filters, accounts, detail, debt } = data;
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [dialog, setDialog] = useState<OpenDialog>(null);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
-  const closeDialog = useCallback(() => setCreating(false), []);
+  const closeDialog = useCallback(() => setDialog(null), []);
   const summary = [
     { label: "Entradas", value: formatMoney(list.summary.income), color: "text-petrol" },
     { label: "Salidas", value: formatMoney(list.summary.expense), color: "text-terracotta-deep" },
@@ -67,7 +77,7 @@ export function MovementsPage({ data }: { data: MovementsData }) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setCreating(true)}
+                onClick={() => setDialog({ kind: "create" })}
                 disabled={accounts.length === 0}
                 title={accounts.length === 0 ? "Crea antes una cuenta" : undefined}
                 className="action-primary flex min-h-11 items-center gap-2 rounded-control px-[18px] text-sm font-medium disabled:opacity-50"
@@ -104,7 +114,14 @@ export function MovementsPage({ data }: { data: MovementsData }) {
 
           <div className="flex flex-wrap items-start gap-6">
             <MovementList data={data} />
-            {data.detail ? <MovementDetail key={data.detail.id} data={data} /> : null}
+            {detail ? (
+              <MovementDetail
+                key={detail.id}
+                data={data}
+                onEdit={() => setDialog({ kind: "edit", movement: detail, debt })}
+                onDelete={() => setDialog({ kind: "delete", movement: detail })}
+              />
+            ) : null}
           </div>
         </main>
       </div>
@@ -113,7 +130,18 @@ export function MovementsPage({ data }: { data: MovementsData }) {
         current="movements"
         onOpenProfile={() => setProfileOpen(true)}
       />
-      {creating ? <MovementDialog data={data} onClose={closeDialog} /> : null}
+      {dialog?.kind === "create" ? <MovementDialog data={data} onClose={closeDialog} /> : null}
+      {dialog?.kind === "edit" ? (
+        <MovementDialog
+          data={data}
+          movement={dialog.movement}
+          debt={dialog.debt}
+          onClose={closeDialog}
+        />
+      ) : null}
+      {dialog?.kind === "delete" ? (
+        <DeleteMovementDialog movement={dialog.movement} onClose={closeDialog} />
+      ) : null}
       {profileOpen ? <ProfileDialog user={user} onClose={closeProfile} /> : null}
     </div>
   );

@@ -15,6 +15,7 @@ import {
   laptopHistory,
 } from "./planning.fixtures.test-support.js";
 import { parseCreateForm } from "./planning.form.js";
+import { limitOutcome } from "./planning.metrics.js";
 
 const histories = [emergencyHistory, laptopHistory, groceriesHistory];
 
@@ -124,6 +125,7 @@ const unexpected = async (): Promise<never> => {
 const fakeApi = (overrides: Partial<PlanningApi>): PlanningApi => ({
   load: unexpected,
   createBudget: unexpected,
+  updateBudget: unexpected,
   deleteBudget: unexpected,
   ...overrides,
 });
@@ -191,4 +193,40 @@ test("planning action refuses bad input without calling the API and explains API
       request: post({ intent: "create-budget", name: "Coche", limit: "10" }, "https://hostile.example"),
     }),
   );
+});
+
+test("editing sends the period only for a spending budget and explains a missing one", async () => {
+  const sent: unknown[] = [];
+  const api = fakeApi({
+    updateBudget: async (_request, id, body) => {
+      sent.push([id, body]);
+      return { data: { ...groceries, name: body.name ?? null }, headers: new Headers() };
+    },
+  });
+  const fields = { intent: "update-budget", budget_id: laptop.id, name: "Portátil", limit: "1.300,50" };
+  assert.deepEqual(reply(await createPlanningAction("saving", api)(post(fields))).data, {
+    ok: true, intent: "update-budget", message: "Portátil actualizado.", id: laptop.id,
+  });
+  const budgets = createPlanningAction("spending", api);
+  await budgets(post({ ...fields, period: "yearly" }));
+  assert.deepEqual(sent, [
+    [laptop.id, { name: "Portátil", limit: "1300.50" }],
+    [laptop.id, { name: "Portátil", limit: "1300.50", period: "yearly" }],
+  ]);
+  assert.equal(reply(await budgets(post(fields))).status, 400);
+  assert.equal(reply(await budgets(post({ ...fields, period: "yearly", budget_id: "nope" }))).status, 400);
+  assert.equal(sent.length, 2);
+});
+
+test("the outcome of a new amount says what is left, what is missing or that it is done", () => {
+  const goal = { ...laptop, current: "500.00" };
+  const cap = { ...groceries, current: "300.00" };
+  const outcome = (budget: typeof goal, limit: string) => {
+    const { label, value, alert } = limitOutcome(budget, limit);
+    return [label, value, alert];
+  };
+  assert.deepEqual(outcome(goal, "800.00"), ["Al guardar te faltarán", "300,00 €", false]);
+  assert.deepEqual(outcome(goal, "500.00"), ["Al guardar lo habrás completado", "500,00 €", false]);
+  assert.deepEqual(outcome(cap, "350.00"), ["Al guardar te quedarán", "50,00 €", false]);
+  assert.deepEqual(outcome(cap, "250.00"), ["Al guardar te habrás pasado", "50,00 €", true]);
 });

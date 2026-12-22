@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cents } from "@/shared/money.js";
 import { monthlyInterest } from "@finex/shared/ledger/debt-schedule.js";
-import { monthSchema, name, nonNegativeMoney, positiveMoney } from "../budgets/planning.validation.js";
+import { currentDate, monthSchema, name, nonNegativeMoney, positiveMoney } from "../budgets/planning.validation.js";
 const common = {
   name, account_id: z.uuid(), category_id: z.uuid().nullable(),
   amount: positiveMoney, is_active: z.boolean(),
@@ -48,7 +48,11 @@ export const splitInput = z.strictObject({
   budget_id: z.uuid().nullable().default(null),
 });
 export const splitsInput = z.array(splitInput).min(1).max(50);
+// Balances leave out future movements, so what has not happened yet is a pending line, not a future date.
+const movementDate = z.iso.date()
+  .refine((value) => value >= "1970-01-01" && value <= currentDate(), "Must be between 1970 and today").optional();
 export const movementInput = z.strictObject({
+  date: movementDate,
   type: z.enum(["income", "expense"]), amount: positiveMoney,
   description: z.string().trim().max(1000).nullable().default(null),
   category_id: z.uuid().nullable().default(null), splits: splitsInput,
@@ -59,6 +63,7 @@ export const movementInput = z.strictObject({
 });
 // Transfers leave one owned account and land on one or more others; they never carry a category or a pending state.
 export const transferInput = z.strictObject({
+  date: movementDate,
   type: z.literal("transfer"), amount: positiveMoney,
   description: z.string().trim().max(1000).nullable().default(null),
   from_account_id: z.uuid(),

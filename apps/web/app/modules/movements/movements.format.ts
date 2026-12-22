@@ -49,6 +49,8 @@ export function budgetNames(transaction: TransactionDto) {
 }
 
 const dayKey = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" });
+/* Día en Madrid, `YYYY-MM-DD`: lo que usan los campos de fecha. */
+export const madridDay = (date: Date) => dayKey.format(date);
 const dayName = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid",
   weekday: "short",

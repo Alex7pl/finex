@@ -56,6 +56,8 @@ proporciones visuales convierten sus valores a números.
 - `GET /accounts`: array `UpdatedAccount`, con color y tipos de interés
   nullable. Los tipos de interés son texto decimal, igual que PostgreSQL.
 - `GET /accounts/:accountId`: detalle exclusivo del propietario.
+- `PATCH /accounts/:accountId`: cambia `name`, `color` (`#rrggbb`) o ambos. El saldo no
+  se edita: sale de los movimientos.
 - `GET /accounts/balance-history?dateFrom=<ISO>&dateTo=<ISO>&interval=day|month&accountId=<uuid>`:
   `HistoryBalance`. Los instantes requieren zona horaria, `dateFrom` es inclusivo
   y `dateTo` exclusivo. Periodo positivo de hasta 367 días. Cuenta opcional propia.

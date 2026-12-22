@@ -52,6 +52,7 @@ const data: MovementsData = {
     total: 2, page: 1, limit: 30, has_more: false,
   },
   detail: null,
+  debt: null,
   filters: defaultFilters,
 };
 
@@ -116,7 +117,7 @@ test("the detail explains the lines, lets a pending expense line be paid and fil
     "Gasto · Parcialmente completado", "De dónde sale y a dónde va", "Cómo se reparte", "2 líneas",
     "Cuenta para Ocio", "Sin presupuesto ni objetivo", "Marcar como pagado",
     "Tu saldo, antes y después", "−40,00 €", "Sin cambios", "Quedan 28,50 € pendientes en esta cuenta",
-    "Cambiar categoría", "Ver solo Ahorros", "Cerrar detalle",
+    "Cambiar categoría", "Ver solo Ahorros", "Cerrar detalle", "Editar movimiento", "Eliminar movimiento",
   ])
     assert.ok(html.includes(expected), expected);
   assert.equal(html.match(/Marcar como pagado/g)?.length, 1);

@@ -1,4 +1,4 @@
-import { TrashIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import type {
   BudgetDto,
@@ -35,6 +35,7 @@ export function PlanningDetail({
   movements,
   today,
   onAct,
+  onEdit,
   onDelete,
 }: {
   budget: BudgetDto;
@@ -43,6 +44,7 @@ export function PlanningDetail({
   movements: readonly TransactionDto[];
   today: string;
   onAct: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const copy = planningCopy[budget.direction];
@@ -86,6 +88,15 @@ export function PlanningDetail({
             className="action-primary min-h-11 rounded-control px-[18px] text-sm font-semibold"
           >
             {copy.act}
+          </button>
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Editar ${name}`}
+            title="Editar"
+            className="action-secondary grid size-11 place-items-center rounded-control"
+          >
+            <PencilSimpleIcon size={16} aria-hidden="true" />
           </button>
           <button
             type="button"

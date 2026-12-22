@@ -4,6 +4,7 @@ import {
   CreateAccountInput,
   HistoryBalance,
   UpdatedAccount,
+  type UpdateAccountInput,
 } from "@finex/shared/accounts/accounts.schema.js";
 import { Context, Effect } from "effect";
 
@@ -28,6 +29,12 @@ export class AccountRepository extends Context.Tag("AccountRepository")<
       userId: string,
       input: CreateAccountInput,
     ) => Effect.Effect<UpdatedAccount, DatabaseError>;
+    /** False when the account does not exist or belongs to another user. */
+    updateAccount: (
+      userId: string,
+      accountId: string,
+      input: UpdateAccountInput,
+    ) => Effect.Effect<boolean, DatabaseError>;
     deleteAccount: (
       userId: string,
       accountId: string,

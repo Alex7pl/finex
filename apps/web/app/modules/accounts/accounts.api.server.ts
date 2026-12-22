@@ -109,6 +109,21 @@ export function createAccountsApi(client: ServerHttpClient) {
         headers: result.headers,
       };
     },
+    async updateAccount(
+      request: Request,
+      accountId: string,
+      body: Partial<CreateAccountBody>,
+    ) {
+      const result = await client<unknown>(`/accounts/${accountId}`, {
+        request,
+        method: "PATCH",
+        body,
+      });
+      return {
+        data: decode(UpdatedAccount, result.data, result.headers),
+        headers: result.headers,
+      };
+    },
     async createTransfer(
       request: Request,
       { to_account_id, ...body }: TransferBody,

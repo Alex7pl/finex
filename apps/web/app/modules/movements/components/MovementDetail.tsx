@@ -1,5 +1,5 @@
-import { ArrowRightIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
-import { useEffect } from "react";
+import { ArrowRightIcon, CheckIcon, PencilSimpleIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useFetcher } from "react-router";
 import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
 import { SearchSelect } from "@/components/ui/SearchSelect.js";
@@ -18,6 +18,7 @@ import {
   transactionAmount,
 } from "../movements.format.js";
 import type { MovementsActionData, MovementsData } from "../movements.types.js";
+import { CategoryDialog } from "./CategoryDialog.js";
 
 type Node = { key: string; name: string; sub: string; color?: string | null };
 
@@ -96,9 +97,22 @@ function Nodes({ title, items }: { title: string; items: readonly Node[] }) {
 const heading = "text-[13px] font-semibold";
 const block = "flex flex-col border-b border-stone-line px-6 py-[22px]";
 
-export function MovementDetail({ data }: { data: MovementsData }) {
+const headerAction = "action-secondary grid size-9 shrink-0 place-items-center rounded-control";
+
+export function MovementDetail({
+  data,
+  onEdit,
+  onDelete,
+}: {
+  data: MovementsData;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   const movement = data.detail!;
   const fetcher = useFetcher<MovementsActionData>();
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
+  const closeCategory = useCallback(() => setEditingCategory(null), []);
+  const editedCategory = data.categories.find((item) => item.id === editingCategory);
   const pending = fetcher.state !== "idle";
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok)
@@ -139,14 +153,34 @@ export function MovementDetail({ data }: { data: MovementsData }) {
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-gold-ink">
             {kindLabel(movement.kind)} · {stateLabel(movement.state)}
           </p>
-          <Link
-            to={movementsHref(data.filters, { page: data.filters.page, movement: null })}
-            preventScrollReset
-            aria-label="Cerrar detalle"
-            className="action-secondary -mr-2 -mt-2 grid size-9 shrink-0 place-items-center rounded-control"
-          >
-            <XIcon aria-hidden="true" size={14} />
-          </Link>
+          <div className="-mr-2 -mt-2 flex gap-1.5">
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label="Editar movimiento"
+              title="Editar"
+              className={headerAction}
+            >
+              <PencilSimpleIcon aria-hidden="true" size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Eliminar movimiento"
+              title="Eliminar"
+              className={headerAction}
+            >
+              <TrashIcon aria-hidden="true" size={16} />
+            </button>
+            <Link
+              to={movementsHref(data.filters, { page: data.filters.page, movement: null })}
+              preventScrollReset
+              aria-label="Cerrar detalle"
+              className={headerAction}
+            >
+              <XIcon aria-hidden="true" size={14} />
+            </Link>
+          </div>
         </div>
         <h2 id="movement-detail-title" className="text-[17px] font-semibold">
           {movementTitle(movement)}
@@ -301,6 +335,7 @@ export function MovementDetail({ data }: { data: MovementsData }) {
               onChange={(category) =>
                 send({ intent: "set-category", category_id: category ?? "" })
               }
+              onEdit={setEditingCategory}
               onCreate={(name) =>
                 send({ intent: "create-category", name, kind: movement.kind })
               }
@@ -326,6 +361,9 @@ export function MovementDetail({ data }: { data: MovementsData }) {
           ))}
         </div>
       </div>
+      {editedCategory ? (
+        <CategoryDialog category={editedCategory} onClose={closeCategory} />
+      ) : null}
     </aside>
   );
 }

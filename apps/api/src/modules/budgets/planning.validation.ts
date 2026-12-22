@@ -40,11 +40,10 @@ export function parse<T extends z.ZodType>(schema: T, raw: unknown) {
         }),
       );
 }
+/** Today in Europe/Madrid, `YYYY-MM-DD`. */
+export function currentDate() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+}
 export function currentMonth() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Madrid",
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(new Date());
-  return `${parts.find((p) => p.type === "year")!.value}-${parts.find((p) => p.type === "month")!.value}`;
+  return currentDate().slice(0, 7);
 }

@@ -43,6 +43,8 @@ export class HistoryBalance extends Schema.Class<HistoryBalance>(
   history: Schema.Array(BalancePointHistory),
 }) {}
 
+export type UpdateAccountInput = { name?: string; color?: string };
+
 export class CreateAccountInput extends Schema.Class<CreateAccountInput>(
   "CreateAccountInput",
 )({

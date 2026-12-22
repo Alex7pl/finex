@@ -204,6 +204,10 @@ el estado por defecto de un split explícito es `Completed`. Todas las cuentas y
 y la categoría debe coincidir con el tipo. El movimiento puntual no admite `debt_id` ni `income_id` en la petición;
 los vínculos se crean exclusivamente mediante el devengo del origen.
 
+`date` es opcional: el día en Madrid (`YYYY-MM-DD`), entre 1970 y hoy. Sin él, el movimiento es de ahora mismo;
+con él, conserva la hora actual en ese día. Una fecha futura devuelve `400 ValidationError`: lo que aún no ha
+ocurrido se registra como línea `Pending`.
+
 ### Transferencias
 
 Una transferencia entre cuentas propias usa el mismo endpoint con otro cuerpo:
@@ -232,6 +236,22 @@ Cada split admite `budget_id` opcional (null por defecto) de un presupuesto prop
 aceptan cualquiera; las de ingreso y los destinos de una transferencia solo objetivos (`direction: saving`).
 Otro caso devuelve `400 ValidationError`. Borrar el presupuesto deja la línea sin vínculo. Las categorías
 ya no influyen en los presupuestos. Ver [presupuestos](budgets-api.md).
+
+## Editar y eliminar un movimiento
+
+`PUT /transactions/:transactionId` sustituye un movimiento con el mismo cuerpo y las mismas reglas que al crearlo.
+Devuelve el detalle actualizado.
+
+- `type` tiene que coincidir con el guardado.
+- Sin `date` conserva su fecha; con ella cambia el día y mantiene la hora.
+- Conserva su vínculo con la deuda o el ingreso del que procede.
+- En el pago de una deuda, `interest_amount` no cambia: el importe no puede ser menor que esos intereses, y si sube
+  no puede superar lo que queda de la deuda. La diferencia va al capital.
+
+`DELETE /transactions/:transactionId` lo elimina con sus líneas y devuelve `{ "deleted": true }`. Saldos,
+presupuestos y deudas se recalculan sin él.
+
+Ambos exigen sesión y origen web permitido, y devuelven `404 TransactionNotFound` si es ajeno o no existe.
 
 ## Pagar, cobrar o repartir un movimiento
 

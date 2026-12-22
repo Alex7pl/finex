@@ -54,6 +54,22 @@ export const isFlagged = (budget: BudgetDto) =>
     ? toCents(budget.current) >= toCents(budget.limit)
     : budget.progress_percent >= 80;
 
+/* Cómo queda un presupuesto u objetivo con otro importe, con lo que ya lleva. */
+export function limitOutcome(budget: BudgetDto, limit: string) {
+  const current = toCents(budget.current);
+  const next = toCents(limit);
+  const saving = budget.direction === "saving";
+  const left = next - current;
+  return {
+    label: saving
+      ? left > 0 ? "Al guardar te faltarán" : "Al guardar lo habrás completado"
+      : left >= 0 ? "Al guardar te quedarán" : "Al guardar te habrás pasado",
+    value: eur(saving && left <= 0 ? current : Math.abs(left)),
+    note: `${eur(current)} de ${eur(next)}`,
+    alert: !saving && left < 0,
+  };
+}
+
 export const parseStatus = (value: string | null): PlanningStatus =>
   value === "a" || value === "b" ? value : "all";
 export const matchesStatus = (status: PlanningStatus) => (budget: BudgetDto) =>

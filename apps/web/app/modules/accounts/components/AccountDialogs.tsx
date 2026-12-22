@@ -5,9 +5,10 @@ import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import { notify } from "@/libs/notifications.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
 import { cents, decimal, formatMoney } from "../../dashboard/dashboard-money.js";
-import { accountColors, parseAmountInput } from "../accounts.form.js";
+import { parseAmountInput } from "../accounts.form.js";
 import type { AccountsActionData } from "../accounts.types.js";
 import { AccountMark } from "./AccountMark.js";
+import { ColorField } from "./ColorField.js";
 
 /* Cada diálogo envía a la acción de /accounts; al terminar bien, avisa y se cierra.
    La ruta revalida su loader sola, así que saldos y listas llegan actualizados. */
@@ -69,12 +70,52 @@ export function Actions({
   );
 }
 
-export function CreateAccountDialog({ onClose }: { onClose: () => void }) {
+/* Dos o más cifras lado a lado: cómo está algo y cómo quedará al guardar. */
+export function Outcome({
+  cells,
+}: {
+  cells: readonly { label: string; value: string; note?: string; alert?: boolean }[];
+}) {
+  return (
+    <dl
+      aria-live="polite"
+      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-px border border-[#dcc9a4] bg-[#dcc9a4]"
+    >
+      {cells.map((cell) => (
+        <div key={cell.label} className="flex flex-col gap-1 bg-parchment px-4 py-3.5">
+          <dt className="text-xs text-secondary-foreground">{cell.label}</dt>
+          <dd
+            className={`font-serif text-2xl font-medium tabular-nums ${cell.alert ? "text-danger" : ""}`}
+          >
+            {cell.value}
+          </dd>
+          {cell.note ? (
+            <dd className="text-xs text-secondary-foreground">{cell.note}</dd>
+          ) : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function AccountFormDialog({
+  account,
+  onClose,
+}: {
+  /** La que se cambia; sin ella, se crea una. */
+  account?: UpdatedAccount;
+  onClose: () => void;
+}) {
   const { fetcher, pending, error } = useAccountsFetcher(onClose);
   return (
-    <DashboardDialog title="Nueva cuenta" onClose={onClose}>
+    <DashboardDialog title={account ? "Editar cuenta" : "Nueva cuenta"} onClose={onClose}>
       <fetcher.Form method="post" action="/accounts" className="flex flex-col gap-5">
-        <input type="hidden" name="intent" value="create-account" />
+        <input
+          type="hidden"
+          name="intent"
+          value={account ? "update-account" : "create-account"}
+        />
+        {account ? <input type="hidden" name="account_id" value={account.id} /> : null}
         <label className="flex flex-col gap-2 text-sm font-medium">
           Nombre
           <input
@@ -82,39 +123,23 @@ export function CreateAccountDialog({ onClose }: { onClose: () => void }) {
             required
             maxLength={60}
             autoComplete="off"
+            defaultValue={account?.name}
             placeholder="Por ejemplo, Cuenta de viajes"
             className="field px-3 font-normal"
           />
         </label>
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-3 text-sm font-medium">Color</legend>
-          <div className="flex flex-wrap gap-3">
-            {accountColors.map((color, index) => (
-              <label key={color.value} className="cursor-pointer">
-                <input
-                  type="radio"
-                  name="color"
-                  value={color.value}
-                  defaultChecked={index === 0}
-                  className="peer sr-only"
-                />
-                <span className="sr-only">{color.label}</span>
-                <span
-                  aria-hidden="true"
-                  title={color.label}
-                  className="block h-10 w-8 rounded-[999px_999px_0_0] outline-offset-3 peer-checked:outline-2 peer-checked:outline-ink peer-focus-visible:outline-2 peer-focus-visible:outline-gold-deep"
-                  style={{ backgroundColor: color.value }}
-                />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <ColorField current={account?.color} />
+        {account ? (
+          <p className="text-[13px] text-ink-muted">
+            El saldo no se edita aquí: sale de tus movimientos.
+          </p>
+        ) : null}
         <FormError message={error} />
         <Actions
           onCancel={onClose}
           pending={pending}
-          label="Crear cuenta"
-          pendingLabel="Creando…"
+          label={account ? "Guardar cambios" : "Crear cuenta"}
+          pendingLabel={account ? "Guardando…" : "Creando…"}
         />
       </fetcher.Form>
     </DashboardDialog>

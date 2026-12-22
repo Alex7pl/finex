@@ -476,7 +476,7 @@ export function sourceDetail(
   const solid = [{ x: x0, y: base }];
   for (const point of history.points) {
     balance -= c(point.accrued) - (card.byRate ? c(point.interest) : 0);
-    solid.push({ x: Math.min(nowX, monthIndex(point.month) + 0.5), y: Math.max(0, balance) });
+    solid.push({ x: Math.max(x0, Math.min(nowX, monthIndex(point.month) + 0.5)), y: Math.max(0, balance) });
   }
   balance = Math.max(0, balance);
   solid.push({ x: nowX, y: balance });

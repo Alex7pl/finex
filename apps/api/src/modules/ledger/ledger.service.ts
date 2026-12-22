@@ -62,6 +62,26 @@ export function createMovement(raw: unknown) {
     return movement;
   });
 }
+export function updateMovement(rawId: unknown, raw: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const id = yield* parse(z.uuid(), rawId);
+    const data = yield* parse(createMovementInput, raw);
+    const repo = yield* LedgerRepository;
+    yield* repo.updateMovement(user.id, id, data);
+    const transactions = yield* TransactionRepository;
+    return yield* transactions.findById(user.id, id);
+  });
+}
+export function deleteMovement(rawId: unknown) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const id = yield* parse(z.uuid(), rawId);
+    const repo = yield* LedgerRepository;
+    yield* repo.deleteMovement(user.id, id);
+    return { deleted: true };
+  });
+}
 export function accrueSource(kind: SourceKind, rawId: unknown, raw: unknown) {
   return Effect.gen(function* () {
     const user = yield* CurrentUser;

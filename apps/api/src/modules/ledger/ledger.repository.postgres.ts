@@ -74,37 +74,72 @@ async function insertSplits(tx: Tx, id: string, splits: readonly SplitWrite[]) {
   await tx.execute(sql`INSERT INTO transactions_splits (id, transaction_id, account_id, amount, state, budget_id)
     VALUES ${sql.join(values, sql`, `)}`);
 }
+// The chosen day keeps the time of `base`, so movements of a day stay in order, and never lands in the future.
+const madridInstant = (date: string | undefined, base: ReturnType<typeof sql>) => date
+  ? sql`LEAST(now(), (${date}::date + (${base} AT TIME ZONE 'Europe/Madrid')::time) AT TIME ZONE 'Europe/Madrid')`
+  : base;
 async function insertMovement(tx: Tx, user: string, data: MovementWrite, source?: { kind: SourceKind; id: string; interest?: string | null }) {
   validateSplits(data.amount, data.splits);
   await validateReferences(tx, user, data.type, data.category_id, data.splits.map((s) => s.account_id), data.splits.map((s) => s.budget_id));
   const id = randomUUID();
-  await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, debt_id, income_id, interest_amount)
+  await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, debt_id, income_id, interest_amount, created_at)
     VALUES (${id}::uuid, ${user}::uuid, ${data.type}, ${data.description}, ${data.amount}::numeric, ${data.category_id}::uuid,
-      ${source?.kind === "debt" ? source.id : null}::uuid, ${source?.kind === "income" ? source.id : null}::uuid, ${source?.interest ?? null}::numeric)`);
+      ${source?.kind === "debt" ? source.id : null}::uuid, ${source?.kind === "income" ? source.id : null}::uuid, ${source?.interest ?? null}::numeric, ${madridInstant(data.date, sql`now()`)})`);
   await insertSplits(tx, id, data.splits);
   return id;
 }
-async function insertTransfer(tx: Tx, user: string, data: TransferWrite) {
+async function validateTransfer(tx: Tx, user: string, data: TransferWrite) {
   const accounts = data.splits.map((s) => s.account_id);
   if (accounts.includes(data.from_account_id) || new Set(accounts).size !== accounts.length) {
     throw invalid("Transfers require distinct destination accounts that differ from the origin");
   }
   validateSplits(data.amount, data.splits);
   await validateReferences(tx, user, "transfer", null, [data.from_account_id, ...accounts], data.splits.map((s) => s.budget_id));
+}
+async function insertTransfer(tx: Tx, user: string, data: TransferWrite) {
+  await validateTransfer(tx, user, data);
   const id = randomUUID();
-  await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, "from")
-    VALUES (${id}::uuid, ${user}::uuid, 'transfer', ${data.description}, ${data.amount}::numeric, NULL, ${data.from_account_id}::uuid)`);
+  await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, "from", created_at)
+    VALUES (${id}::uuid, ${user}::uuid, 'transfer', ${data.description}, ${data.amount}::numeric, NULL, ${data.from_account_id}::uuid, ${madridInstant(data.date, sql`now()`)})`);
   await insertSplits(tx, id, data.splits.map((s) => ({ ...s, state: "Completed" })));
   return id;
 }
 // Everything registered on a source, pending or settled: the basis of the payment limit and of the outstanding capital.
-async function registered(tx: Tx, user: string, kind: SourceKind, id: string, month = currentMonth()) {
+async function registered(tx: Tx, user: string, kind: SourceKind, id: string, month = currentMonth(), except?: string) {
   const rows = await tx.execute<{ accrued: string; interest: string; month_accrued: string }>(sql`
     SELECT COALESCE(sum(abs(amount)), 0)::text AS accrued, COALESCE(sum(interest_amount), 0)::text AS interest,
       COALESCE(sum(abs(amount)) FILTER (WHERE ${madridMonth(sql`created_at`)} = ${month}), 0)::text AS month_accrued
-    FROM transactions WHERE ${sourceColumn(kind)} = ${id}::uuid AND user_id = ${user}::uuid`);
+    FROM transactions WHERE ${sourceColumn(kind)} = ${id}::uuid AND user_id = ${user}::uuid
+      ${except ? sql`AND id <> ${except}::uuid` : sql``}`);
   const accrued = toCents(rows[0]!.accrued)!, interest = toCents(rows[0]!.interest)!;
   return { accrued, settled: 0, principal: accrued - interest, interest, monthAccrued: toCents(rows[0]!.month_accrued)! };
+}
+type StoredMovement = { type: MovementWrite["type"] | "transfer"; amount: string; category_id: string | null; debt_id: string | null; interest_amount: string | null };
+async function lockMovement(tx: Tx, user: string, id: string) {
+  const rows = await tx.execute<StoredMovement>(sql`SELECT type, abs(amount)::text AS amount, category_id, debt_id, interest_amount::text
+    FROM transactions WHERE id = ${id}::uuid AND user_id = ${user}::uuid FOR UPDATE`);
+  // Existing malformed cross-user associations cannot be mutated.
+  const foreign = await tx.execute(sql`SELECT a.id FROM accounts a WHERE a.user_id <> ${user}::uuid
+    AND (a.id IN (SELECT account_id FROM transactions_splits WHERE transaction_id = ${id}::uuid)
+      OR a.id = (SELECT "from" FROM transactions WHERE id = ${id}::uuid))`);
+  if (!rows[0] || foreign.length) throw new TransactionNotFound({ id });
+  return rows[0];
+}
+async function replaceSplits(tx: Tx, id: string, splits: readonly SplitWrite[]) {
+  await tx.execute(sql`DELETE FROM transactions_splits WHERE transaction_id = ${id}::uuid`);
+  await insertSplits(tx, id, splits);
+}
+// The interest part of a payment stays fixed, so a new amount only changes how much capital it pays off.
+async function validatePaymentAmount(tx: Tx, user: string, id: string, movement: StoredMovement, amount: string) {
+  const interest = toCents(movement.interest_amount) ?? 0, next = toCents(amount)!;
+  if (next < interest) throw invalid("A payment must cover its interest");
+  if (!movement.debt_id || next <= toCents(movement.amount)!) return;
+  const source = await lockSource(tx, user, "debt", movement.debt_id), month = currentMonth();
+  const terms = debtTerms(source);
+  const figures = debtFigures(terms, await registered(tx, user, "debt", movement.debt_id, month, id), month);
+  if (!figures) return;
+  const limit = terms.rate && terms.payment_type === "installments" ? figures.remaining + interest : figures.payoff;
+  if (next > limit) throw invalid("The payment exceeds the remaining debt");
 }
 export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effect.gen(function* () {
   const db = yield* DatabaseService;
@@ -237,20 +272,31 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
         splits: input.splits ?? [{ account_id: source.account_id, amount, state: "Pending" }],
       }, { kind, id, interest });
     })),
+    updateMovement: (user, id, data) => run(() => db.transaction(async (tx) => {
+      const movement = await lockMovement(tx, user, id);
+      if (movement.type !== data.type) throw invalid("The movement type cannot change");
+      if (data.type === "transfer") await validateTransfer(tx, user, data);
+      else {
+        validateSplits(data.amount, data.splits);
+        await validateReferences(tx, user, data.type, data.category_id, data.splits.map((s) => s.account_id), data.splits.map((s) => s.budget_id));
+        await validatePaymentAmount(tx, user, id, movement, data.amount);
+      }
+      await tx.execute(sql`UPDATE transactions SET description = ${data.description}, amount = ${data.amount}::numeric,
+        category_id = ${data.type === "transfer" ? null : data.category_id}::uuid,
+        "from" = ${data.type === "transfer" ? sql`${data.from_account_id}::uuid` : sql`"from"`},
+        created_at = ${madridInstant(data.date, sql`created_at`)}, updated_at = now() WHERE id = ${id}::uuid`);
+      await replaceSplits(tx, id, data.splits);
+    })),
+    deleteMovement: (user, id) => run(() => db.transaction(async (tx) => {
+      await lockMovement(tx, user, id);
+      await tx.execute(sql`DELETE FROM transactions WHERE id = ${id}::uuid`);
+    })),
     settle: (user, id, splits) => run(() => db.transaction(async (tx) => {
-      const rows = await tx.execute<{ amount: string; type: string; category_id: string | null }>(sql`SELECT amount::text, type, category_id FROM transactions
-        WHERE id = ${id}::uuid AND user_id = ${user}::uuid FOR UPDATE`);
-      const movement = rows[0];
-      if (!movement) throw new TransactionNotFound({ id });
-      if (movement.type !== "income" && movement.type !== "expense") throw invalid("Settlement only supports income and expense movements");
-      validateSplits(money(cents(movement.amount) < 0n ? -cents(movement.amount) : cents(movement.amount)), splits);
-      // Existing malformed cross-user associations cannot be mutated through this endpoint.
-      const foreign = await tx.execute(sql`SELECT s.id FROM transactions_splits s JOIN accounts a ON a.id = s.account_id
-        WHERE s.transaction_id = ${id}::uuid AND a.user_id <> ${user}::uuid`);
-      if (foreign.length) throw new TransactionNotFound({ id });
+      const movement = await lockMovement(tx, user, id);
+      if (movement.type === "transfer") throw invalid("Settlement only supports income and expense movements");
+      validateSplits(movement.amount, splits);
       await validateReferences(tx, user, movement.type, movement.category_id, splits.map((s) => s.account_id), splits.map((s) => s.budget_id));
-      await tx.execute(sql`DELETE FROM transactions_splits WHERE transaction_id = ${id}::uuid`);
-      await insertSplits(tx, id, splits);
+      await replaceSplits(tx, id, splits);
       await tx.execute(sql`UPDATE transactions SET updated_at = now() WHERE id = ${id}::uuid`);
     })),
   });

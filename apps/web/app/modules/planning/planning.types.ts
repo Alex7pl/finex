@@ -31,7 +31,7 @@ export interface PlanningData {
   budgets: BudgetDto[];
 }
 
-export type PlanningIntent = "create-budget" | "delete-budget";
+export type PlanningIntent = "create-budget" | "update-budget" | "delete-budget";
 
 export type PlanningActionData =
   | { ok: true; intent: PlanningIntent; message: string; id?: string }

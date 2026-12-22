@@ -128,6 +128,15 @@ export const AccountRepositoryPostgresLayer = Layer.effect(
             balance: "0.00",
           };
         }),
+      updateAccount: (userId, accountId, input) =>
+        attempt(async () => {
+          const rows = await db
+            .update(accounts)
+            .set(input)
+            .where(and(eq(accounts.user_id, userId), eq(accounts.id, accountId)))
+            .returning({ id: accounts.id });
+          return rows.length > 0;
+        }),
       // Returns false when the account does not exist or belongs to another user.
       deleteAccount: (userId, accountId) =>
         Effect.tryPromise({

@@ -34,6 +34,8 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
     accrue: (owner, kind, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: `accrue-${kind}`, data }); return Effect.succeed(uuid); },
     createMovement: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "movement", data }); return Effect.succeed(uuid); },
     createTransfer: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "transfer", data }); return Effect.succeed(uuid); },
+    updateMovement: (owner, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: "update", data }); return Effect.void; },
+    deleteMovement: (owner, id) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: "delete", data: null }); return Effect.void; },
     settle: (owner, id, splits) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: "settle", data: splits }); return Effect.void; },
   };
   const transactions = { findById: () => Effect.succeed(movement) } as unknown as typeof TransactionRepository.Service;
@@ -73,6 +75,11 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
       splits: [{ account_id: destination, amount: "100", budget_id: null, state: "Completed" }] } });
     assert.equal((await request("PUT", `/transactions/${uuid}/splits`, { splits })).status, 200);
     assert.equal(calls.at(-1)?.method, "settle");
+    const edit = { type: "expense", amount: "850", splits, date: "2026-01-31" };
+    assert.equal((await request("PUT", `/transactions/${uuid}`, edit)).status, 200);
+    assert.equal((calls.at(-1)?.data as { date: string }).date, "2026-01-31");
+    assert.deepEqual((await request("DELETE", `/transactions/${uuid}`, {})).body, { deleted: true });
+    assert.equal(calls.at(-1)?.method, "delete");
     const before = calls.length;
     for (const [method, path, body] of [
       ["POST", "/transactions", { type: "expense", amount: "849", splits }],
@@ -82,6 +89,10 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
       ["POST", "/transactions", { type: "expense", amount: "850", splits, debt_id: uuid }],
       ["POST", "/transactions", { type: "income", amount: "850", splits, income_id: uuid }],
       ["POST", "/transactions", { type: "transfer", amount: "100", from_account_id: uuid, to_account_id: destination, category_id: uuid }],
+      ["PUT", `/transactions/${uuid}`, { ...edit, date: "2999-01-01" }],
+      ["PUT", `/transactions/${uuid}`, { ...edit, date: "2026-02-30" }],
+      ["PUT", `/transactions/${uuid}`, { ...edit, debt_id: uuid }],
+      ["DELETE", "/transactions/not-a-uuid", {}],
       ["POST", "/incomes", { name: "Salary", amount: "1", account_id: uuid, capital: "1" }],
       ["PATCH", `/debts/${uuid}`, {}], ["POST", "/debts/not-a-uuid/accrue", {}],
     ] as const) assert.equal((await request(method, path, body)).status, 400);

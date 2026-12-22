@@ -13,5 +13,8 @@ export class LedgerRepository extends Context.Tag("LedgerRepository")<LedgerRepo
   createMovement: (user: string, data: MovementWrite) => Effect.Effect<string, Failure>;
   createTransfer: (user: string, data: TransferWrite) => Effect.Effect<string, Failure>;
   accrue: (user: string, kind: SourceKind, id: string, data: AccrualWrite) => Effect.Effect<string, Failure>;
+  /** Replaces a movement keeping its type, its source and the interest fixed when it was registered. */
+  updateMovement: (user: string, id: string, data: MovementWrite | TransferWrite) => Effect.Effect<void, Failure>;
+  deleteMovement: (user: string, id: string) => Effect.Effect<void, Failure>;
   settle: (user: string, id: string, splits: readonly SplitWrite[]) => Effect.Effect<void, Failure>;
 }>() {}

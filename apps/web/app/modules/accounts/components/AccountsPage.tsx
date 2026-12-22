@@ -1,6 +1,7 @@
 import {
   ArrowRightIcon,
   ListIcon,
+  PencilSimpleIcon,
   PlusIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
@@ -17,7 +18,7 @@ import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
 import { cents, decimal, formatMoney } from "../../dashboard/dashboard-money.js";
 import type { AccountsData } from "../accounts.types.js";
 import {
-  CreateAccountDialog,
+  AccountFormDialog,
   DeleteAccountDialog,
   TransferDialog,
 } from "./AccountDialogs.js";
@@ -25,6 +26,7 @@ import { AccountMark } from "./AccountMark.js";
 
 type OpenDialog =
   | { kind: "create" }
+  | { kind: "edit"; account: UpdatedAccount }
   | { kind: "transfer"; fromId: string }
   | { kind: "delete"; account: UpdatedAccount }
   | null;
@@ -163,6 +165,15 @@ export function AccountsPage({ data }: { data: AccountsData }) {
                     </h3>
                     <button
                       type="button"
+                      onClick={() => setDialog({ kind: "edit", account })}
+                      aria-label={`Editar ${account.name}`}
+                      title="Editar cuenta"
+                      className={`-mr-3 grid size-9 place-items-center ${quietAction}`}
+                    >
+                      <PencilSimpleIcon size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setDialog({ kind: "delete", account })}
                       aria-label={`Eliminar ${account.name}`}
                       title="Eliminar cuenta"
@@ -279,7 +290,10 @@ export function AccountsPage({ data }: { data: AccountsData }) {
         current="accounts"
         onOpenProfile={() => setProfileOpen(true)}
       />
-      {dialog?.kind === "create" ? <CreateAccountDialog onClose={closeDialog} /> : null}
+      {dialog?.kind === "create" ? <AccountFormDialog onClose={closeDialog} /> : null}
+      {dialog?.kind === "edit" ? (
+        <AccountFormDialog account={dialog.account} onClose={closeDialog} />
+      ) : null}
       {dialog?.kind === "transfer" ? (
         <TransferDialog
           accounts={accounts}

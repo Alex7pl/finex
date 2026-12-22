@@ -122,6 +122,21 @@ export function createPlanningApi(client: ServerHttpClient) {
         headers: result.headers,
       };
     },
+    async updateBudget(
+      request: Request,
+      id: string,
+      body: Partial<CreateBudgetBody>,
+    ) {
+      const result = await client<unknown>(`/budgets/${id}`, {
+        request,
+        method: "PATCH",
+        body,
+      });
+      return {
+        data: decode(BudgetDto, result.data, result.headers),
+        headers: result.headers,
+      };
+    },
     async deleteBudget(request: Request, id: string) {
       const result = await client<unknown>(`/budgets/${id}`, {
         request,

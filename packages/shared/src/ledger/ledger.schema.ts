@@ -52,11 +52,14 @@ export type SourceWrite = {
 };
 /** `budget_id` counts the line towards a spending cap or savings goal. */
 export type SplitWrite = { account_id: string; amount: string; state: "Pending" | "Completed"; budget_id?: string | null };
+/** `date` is the day in Europe/Madrid (`YYYY-MM-DD`): today when creating without it, unchanged when updating without it. */
 export type MovementWrite = {
+  date?: string;
   type: "income" | "expense"; amount: string; description: string | null;
   category_id: string | null; splits: readonly SplitWrite[];
 };
 export type TransferWrite = {
+  date?: string;
   type: "transfer"; amount: string; description: string | null;
   from_account_id: string; splits: readonly SplitWrite[];
 };

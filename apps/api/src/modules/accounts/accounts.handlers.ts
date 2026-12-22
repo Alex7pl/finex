@@ -8,6 +8,7 @@ import {
   getAccountById,
   getHistoryBalance,
   getUserAccounts,
+  updateAccount,
 } from "./accounts.service.js";
 
 export function createAccountRouter(run = runProtected) {
@@ -28,6 +29,11 @@ export function createAccountRouter(run = runProtected) {
     "/",
     requireAllowedOrigin,
     makeHandler(run)((req) => createAccount(req.body)),
+  );
+  router.patch(
+    "/:accountId",
+    requireAllowedOrigin,
+    makeHandler(run)((req) => updateAccount(req.params.accountId, req.body)),
   );
   router.delete(
     "/:accountId",
