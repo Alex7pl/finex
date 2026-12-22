@@ -54,8 +54,8 @@ function useStillVideo(video: RefObject<HTMLVideoElement | null>) {
 function HomeHeader({ userAuthenticated, onLogin, onRegister }: Pick<HomePageProps, "userAuthenticated" | "onLogin" | "onRegister">) {
   return (
     <header className="fx-in flex flex-wrap items-center justify-between gap-4">
-      <a href="/" className="font-serif text-[32px] font-medium tracking-[-0.01em] text-ivory" aria-label="FineX home">
-        FineX
+      <a href="/" className="inline-flex min-h-12 items-center" aria-label="FineX home">
+        <img src="/brand/finex-logo-on-dark.svg" alt="" width={236} height={71} className="h-[30px] w-auto" />
       </a>
       <nav aria-label="Principal" className="flex items-center gap-2">
         {userAuthenticated ? (
@@ -304,7 +304,7 @@ function FramedPanel() {
         <figure className="fx-scene w-full border border-gold/50 p-3.5 shadow-[inset_0_0_0_6px_#13262d,inset_0_0_0_7px_rgba(221,191,138,0.28),0_60px_120px_-40px_rgba(0,0,0,0.7)]">
           <div aria-hidden="true" className="grid overflow-hidden bg-canvas text-ink md:grid-cols-[200px_minmax(0,1fr)]">
             <div className="hidden flex-col gap-1.5 bg-night-soft px-5 py-6 md:flex">
-              <span className="mb-5 font-serif text-2xl text-ivory">FineX</span>
+              <img src="/brand/finex-logo-on-dark.svg" alt="" width={236} height={71} className="mb-5 h-[22px] w-auto self-start" />
               <span className="flex items-center justify-between bg-ivory/8 px-2.5 py-2 text-[13px] text-ivory">Resumen<span className="size-1.5 bg-gold" /></span>
               {["Cuentas", "Movimientos", "Presupuestos", "Objetivos"].map((item) => (
                 <span key={item} className="px-2.5 py-2 text-[13px] text-[#9ea6a3]">{item}</span>
@@ -428,7 +428,7 @@ export function HomePage({ userAuthenticated, authOpen, authPanel, onLogin, onRe
         <Horizon userAuthenticated={userAuthenticated} onRegister={onRegister} />
 
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-ivory/12 bg-night px-5 py-7 text-sm text-[#a8a293] md:px-12 lg:px-24">
-          <span><strong className="font-serif text-xl font-medium text-ivory">FineX</strong> · © 2026</span>
+          <span className="flex items-center gap-2.5"><img src="/brand/finex-logo-on-dark.svg" alt="FineX" width={236} height={71} className="h-5 w-auto" /> · © 2026</span>
         </footer>
       </div>
     </main>

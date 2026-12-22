@@ -169,9 +169,9 @@ export function DashboardSidebar({
           <a
             href="/dashboard"
             aria-label="FineX, resumen"
-            className="font-serif text-[30px] font-medium text-ivory"
+            className="inline-flex min-h-11 items-center"
           >
-            FineX
+            <img src="/brand/finex-logo-on-dark.svg" alt="" width={236} height={71} className="h-7 w-auto" />
           </a>
           <button
             type="button"
