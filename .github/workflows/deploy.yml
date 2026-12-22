@@ -1,0 +1,55 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+# Nunca dos despliegues a la vez
+concurrency: deploy
+
+env:
+  REPO: europe-west1-docker.pkg.dev/finex-518418/finex
+  TAG: ${{ github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@11.5.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @finex/shared build
+      - run: pnpm typecheck
+      - run: pnpm --filter @finex/api test
+      - run: pnpm --filter @finex/web test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/734243088536/locations/global/workloadIdentityPools/github/providers/finex
+          service_account: github-deploy@finex-518418.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: finex-518418
+      - run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+
+      # provenance=false: una sola versión por imagen, para que la limpieza cuente bien
+      - run: docker build --provenance=false -f apps/api/Dockerfile -t $REPO/api:$TAG .
+      - run: docker build --provenance=false -f apps/web/Dockerfile -t $REPO/web:$TAG .
+      - run: docker push $REPO/api:$TAG
+      - run: docker push $REPO/web:$TAG
+
+      - run: gcloud run deploy finex-api --region europe-west1 --image $REPO/api:$TAG
+      - run: gcloud run deploy finex-web --region europe-west1 --image $REPO/web:$TAG
