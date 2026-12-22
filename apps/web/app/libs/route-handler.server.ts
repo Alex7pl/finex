@@ -1,5 +1,6 @@
 import { data, redirect } from "react-router";
 import { ApiError } from "./api-error.js";
+import { webOrigin } from "./http.server.js";
 
 interface RouteErrorData {
   code: string;
@@ -26,7 +27,7 @@ function requestOrigin(request: Request): string | null {
 }
 
 export function requireSameOrigin(request: Request): void {
-  if (requestOrigin(request) !== new URL(request.url).origin) {
+  if (requestOrigin(request) !== webOrigin(request)) {
     throw new ApiError(403, "InvalidRequestOrigin");
   }
 }

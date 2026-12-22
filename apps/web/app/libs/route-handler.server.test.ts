@@ -107,3 +107,18 @@ test("routeAction validates provenance before running the mutation", async () =>
   );
   assert.equal(calls, 1);
 });
+
+test("compares the Origin with the proxy-reported scheme", () => {
+  const behindProxy = (origin: string) =>
+    new Request("http://web.example.com/", {
+      headers: { origin, "x-forwarded-proto": "https" },
+    });
+
+  assert.doesNotThrow(() =>
+    requireSameOrigin(behindProxy("https://web.example.com")),
+  );
+  assert.throws(() => requireSameOrigin(behindProxy("https://evil.example")), {
+    status: 403,
+    code: "InvalidRequestOrigin",
+  });
+});
