@@ -1,20 +1,20 @@
 import {
+  defaultFilters,
+  filterTokens,
+  kinds,
+  periods,
+  states,
+  type MovementFilters,
+} from "@finex/shared/movements/movements.filters.js";
+import {
   MagnifyingGlassIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { Form, Link, useSubmit } from "react-router";
 import { AccountMark } from "../../accounts/components/AccountMark.js";
-import { formatMoney } from "../../dashboard/dashboard-money.js";
-import {
-  defaultFilters,
-  kinds,
-  movementsHref,
-  periods,
-  states,
-  type MovementFilters,
-} from "../movements.filters.js";
 import type { MovementsData } from "../movements.types.js";
+import { movementsHref } from "../movements.url.js";
 
 const segment =
   "flex min-h-[42px] items-center gap-1.5 whitespace-nowrap border-r border-stone-line px-3.5 text-[13px] text-ink-soft transition-colors duration-500 last:border-r-0 hover:bg-[#eae2d2] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep aria-[current=true]:bg-primary aria-[current=true]:text-ivory";
@@ -69,43 +69,7 @@ export function MovementFiltersBar({ data }: { data: MovementsData }) {
     filters.min,
     filters.max,
   ].filter(Boolean).length;
-  const name = (items: readonly { id: string; name: string | null }[], id: string) =>
-    items.find((item) => item.id === id)?.name ?? "Desconocido";
-  const tokens: { label: string; to: string }[] = [
-    ...(filters.q ? [{ label: `“${filters.q}”`, to: href({ q: "" }) }] : []),
-    ...(filters.kind
-      ? [
-          {
-            label: kinds.find((kind) => kind.value === filters.kind)!.label,
-            to: href({ kind: null }),
-          },
-        ]
-      : []),
-    ...filters.accounts.map((id) => ({
-      label: name(accounts, id),
-      to: href({ accounts: filters.accounts.filter((other) => other !== id) }),
-    })),
-    ...(filters.budget
-      ? [{ label: name(budgets, filters.budget), to: href({ budget: null }) }]
-      : []),
-    ...(filters.category
-      ? [{ label: name(categories, filters.category), to: href({ category: null }) }]
-      : []),
-    ...(filters.state
-      ? [
-          {
-            label: states.find((state) => state.value === filters.state)!.label,
-            to: href({ state: null }),
-          },
-        ]
-      : []),
-    ...(filters.min
-      ? [{ label: `Desde ${formatMoney(filters.min)}`, to: href({ min: "" }) }]
-      : []),
-    ...(filters.max
-      ? [{ label: `Hasta ${formatMoney(filters.max)}`, to: href({ max: "" }) }]
-      : []),
-  ];
+  const tokens = filterTokens(filters, data);
 
   return (
     <Form
@@ -313,8 +277,8 @@ export function MovementFiltersBar({ data }: { data: MovementsData }) {
           <span className="text-xs text-ink-muted">Filtrando por</span>
           {tokens.map((token) => (
             <Link
-              key={token.to}
-              to={token.to}
+              key={token.label}
+              to={href(token.clear)}
               preventScrollReset
               aria-label={`Quitar filtro ${token.label}`}
               className="inline-flex min-h-8 items-center gap-1.5 border border-border bg-parchment pl-2.5 pr-1.5 text-xs text-secondary-foreground transition-colors duration-500 hover:bg-[#eadcc1] focus-visible:outline-2 focus-visible:outline-gold-deep"

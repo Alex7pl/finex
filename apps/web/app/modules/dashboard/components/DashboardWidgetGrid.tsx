@@ -1,18 +1,18 @@
-import type { DashboardData } from "../dashboard.types.js";
-import type { DragEvent } from "react";
-import { useState } from "react";
 import {
   dashboardWidgetSizeRules,
   type DashboardWidgetId,
   type DashboardWidgetSizes,
-} from "../dashboard-layout.js";
+} from "@finex/shared/dashboard/dashboard-layout.js";
+import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
+import { widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
+import { useState, type DragEvent } from "react";
+import { PaintTexture } from "@/components/art/Paint.js";
 import {
   dashboardWidgetRegistry,
   dashboardWidgetSizeClassNames,
   dashboardWidgetSizeLabels,
 } from "../widgets/widget-registry.js";
 import { WidgetFrame } from "../widgets/WidgetFrame.js";
-import { PaintTexture } from "@/components/art/Paint.js";
 
 interface DashboardWidgetGridProps {
   dashboard: DashboardData;
@@ -124,8 +124,8 @@ export function DashboardWidgetGrid({
   return (
     <div className="polyptych items-stretch md:grid-cols-2 xl:grid-cols-12">
       {widgetOrder.map((widgetId, index) => {
-        const definition = dashboardWidgetRegistry[widgetId];
-        const Widget = definition.component;
+        const Widget = dashboardWidgetRegistry[widgetId].component;
+        const { title } = widgetCopy[widgetId];
         const widgetSize = widgetSizes[widgetId];
         const allowedSizes = dashboardWidgetSizeRules[widgetId].allowedSizes;
         const sizeIndex = allowedSizes.indexOf(widgetSize);
@@ -134,7 +134,7 @@ export function DashboardWidgetGrid({
           <WidgetFrame
             key={widgetId}
             id={widgetId}
-            title={definition.title}
+            title={title}
             className={dashboardWidgetSizeClassNames[widgetSize]}
             isEditing={isEditing}
             isDragging={draggedWidgetId === widgetId}
@@ -147,23 +147,23 @@ export function DashboardWidgetGrid({
             onDragEnter={handleDragEnter}
             onDragEnd={() => {
               setDraggedWidgetId(null);
-              onLayoutMessage(`${definition.title} movido.`);
+              onLayoutMessage(`${title} movido.`);
             }}
             onMovePrevious={() => {
               onMoveRelative(widgetId, -1);
-              onLayoutMessage(`${definition.title} movido hacia atrás.`);
+              onLayoutMessage(`${title} movido hacia atrás.`);
             }}
             onMoveNext={() => {
               onMoveRelative(widgetId, 1);
-              onLayoutMessage(`${definition.title} movido hacia delante.`);
+              onLayoutMessage(`${title} movido hacia delante.`);
             }}
             onShrink={() => {
               onResize(widgetId, -1);
-              onLayoutMessage(`${definition.title} reducido.`);
+              onLayoutMessage(`${title} reducido.`);
             }}
             onGrow={() => {
               onResize(widgetId, 1);
-              onLayoutMessage(`${definition.title} ampliado.`);
+              onLayoutMessage(`${title} ampliado.`);
             }}
             onRemove={() => onRemove(widgetId)}
           >

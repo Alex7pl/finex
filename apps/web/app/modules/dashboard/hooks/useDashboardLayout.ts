@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useState } from "react";
 import {
   addWidget,
   defaultDashboardLayout,
@@ -9,7 +8,8 @@ import {
   upgradeLegacyLayout,
   type DashboardLayoutState,
   type DashboardWidgetId,
-} from "../dashboard-layout.js";
+} from "@finex/shared/dashboard/dashboard-layout.js";
+import { useCallback, useEffect, useState } from "react";
 
 const STORAGE_KEY = "finex.dashboard.widgets.v3";
 const LEGACY_STORAGE_KEYS = [

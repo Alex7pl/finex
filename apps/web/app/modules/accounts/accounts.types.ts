@@ -7,9 +7,3 @@ export interface AccountsData {
   accounts: UpdatedAccount[];
   transfers: readonly TransactionDto[];
 }
-
-export type AccountsIntent = "create-account" | "update-account" | "transfer" | "delete-account";
-
-export type AccountsActionData =
-  | { ok: true; intent: AccountsIntent; message: string }
-  | { ok: false; intent: AccountsIntent; message: string };

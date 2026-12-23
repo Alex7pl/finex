@@ -10,12 +10,16 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node ../../scripts/check-focused-tests.mjs src && tsx --test 'src/**/*.test.ts'",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "effect": "^3.21.2"
   },
   "devDependencies": {
+    "@types/node": "^24.12.4",
+    "tsx": "^4.22.3",
     "typescript": "~6.0.3"
   }
 }

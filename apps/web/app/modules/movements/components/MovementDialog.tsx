@@ -1,32 +1,37 @@
-import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState } from "react";
-import { useFetcher } from "react-router";
+import { madridDay } from "@finex/shared/dates.js";
 import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
-import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
-import { SearchSelect } from "@/components/ui/SearchSelect.js";
-import { notify } from "@/libs/notifications.js";
-import { Outcome } from "../../accounts/components/AccountDialogs.js";
-import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import { decimal, formatMoney } from "../../dashboard/dashboard-money.js";
+import { decimal, formatMoney } from "@finex/shared/money.js";
 import {
+  addLine,
+  budgetsFor,
+  canAddLine,
+  changeFrom,
+  changeType,
   draftFrom,
-  editedBalances,
-  editedDebt,
+  draftOutcome,
+  draftProblem,
+  lineAccounts,
   lineAmounts,
-  movementPayload,
+  lineCopy,
+  movementTypes,
+  newDraft,
   type MovementDraft,
   type MovementLine,
   type MovementType,
-} from "../movements.form.js";
-import { kindLabel, madridDay } from "../movements.format.js";
-import type { MovementsActionData, MovementsData } from "../movements.types.js";
+} from "@finex/shared/movements/movements.form.js";
+import { kindLabel } from "@finex/shared/movements/movements.format.js";
+import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
+import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
+import { useFetcher } from "react-router";
+import { SearchSelect } from "@/components/ui/SearchSelect.js";
+import type { ActionData } from "@/libs/action-data.js";
+import { notify } from "@/libs/notifications.js";
+import { Outcome } from "../../accounts/components/AccountDialogs.js";
+import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
+import type { MovementsData } from "../movements.types.js";
 import { CategoryDialog } from "./CategoryDialog.js";
 
-const types: { value: MovementType; label: string }[] = [
-  { value: "expense", label: "Gasto" },
-  { value: "income", label: "Ingreso" },
-  { value: "transfer", label: "Transferencia" },
-];
 const fieldLabel = "flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-ink-soft";
 const lineLabel = "flex min-w-0 flex-col gap-1 text-xs text-ink-muted";
 
@@ -40,27 +45,18 @@ export function MovementDialog({
   data: Pick<MovementsData, "accounts" | "budgets" | "categories">;
   onClose: () => void;
   /** Tipo y presupuesto u objetivo con los que se abre; se pueden cambiar. */
-  initial?: { type: MovementDraft["type"]; budget: string };
+  initial?: { type: MovementType; budget: string };
   /** El que se cambia; sin él, se crea uno. */
   movement?: TransactionDetail;
   /** La deuda que paga ese movimiento, si paga alguna. */
   debt?: SourceDto | null;
 }) {
   const { accounts, budgets, categories } = data;
-  const fetcher = useFetcher<MovementsActionData>();
-  const categoryFetcher = useFetcher<MovementsActionData>();
-  const first = accounts[0]?.id ?? "";
-  const [draft, setDraft] = useState<MovementDraft>(() => (movement ? draftFrom(movement) : {
-    type: initial?.type ?? "expense",
-    date: madridDay(new Date()),
-    total: "",
-    description: "",
-    from: first,
-    lines: [
-      { account: first, amount: "", budget: initial?.budget ?? "", pending: false },
-    ],
-    category: null,
-  }));
+  const fetcher = useFetcher<ActionData>();
+  const categoryFetcher = useFetcher<ActionData>();
+  const [draft, setDraft] = useState<MovementDraft>(() => 
+    movement ? draftFrom(movement) : newDraft(accounts, initial),
+  );
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
   const closeCategory = useCallback(() => setEditingCategory(null), []);
   const update = (changes: Partial<MovementDraft>) =>
@@ -84,18 +80,11 @@ export function MovementDialog({
   }, [created]);
 
   const isTransfer = draft.type === "transfer";
-  // Lo que entra solo puede contar para un objetivo; un límite de gasto es para gastos.
-  const budgetOptions = budgets.filter(
-    (budget) => draft.type === "expense" || budget.direction === "saving",
-  );
-  const lineAccounts = isTransfer
-    ? accounts.filter((account) => account.id !== draft.from)
-    : accounts;
+  const budgetOptions = budgetsFor(draft.type, budgets);
+  const lineOptions = lineAccounts(draft, accounts);
   const amounts = lineAmounts(draft);
-  const result = movementPayload(draft);
-  const balances = movement ? editedBalances(movement, draft, accounts) : [];
-  const payment = movement && debt ? editedDebt(movement, debt, draft) : null;
-  const problem = !result.ok ? result.message : payment && !payment.ok ? payment.message : null;
+  const problem = draftProblem(draft, movement, debt);
+  const outcome = movement ? draftOutcome(draft, accounts, movement, debt) : [];
   const category = categories.find((item) => item.id === editingCategory);
   const serverError =
     fetcher.state === "idle" && fetcher.data && !fetcher.data.ok
@@ -104,52 +93,6 @@ export function MovementDialog({
         ? categoryFetcher.data.message
         : null;
   const pending = fetcher.state !== "idle";
-
-  const pickType = (type: MovementType) => {
-    const allowed = budgets.filter(
-      (budget) => type === "expense" || budget.direction === "saving",
-    );
-    const others = accounts.filter((account) => account.id !== draft.from);
-    update({
-      type,
-      category: null,
-      lines: draft.lines.map((line) => ({
-        ...line,
-        budget: allowed.some((budget) => budget.id === line.budget) ? line.budget : "",
-        pending: type === "transfer" ? false : line.pending,
-        account:
-          type === "transfer" && line.account === draft.from
-            ? (others[0]?.id ?? "")
-            : line.account,
-      })),
-    });
-  };
-  const pickFrom = (from: string) => {
-    const others = accounts.filter((account) => account.id !== from);
-    update({
-      from,
-      lines: draft.lines.map((line) =>
-        line.account === from ? { ...line, account: others[0]?.id ?? "" } : line,
-      ),
-    });
-  };
-  const addLine = () =>
-    update({
-      lines: [
-        ...draft.lines,
-        {
-          account:
-            lineAccounts.find(
-              (account) => !draft.lines.some((line) => line.account === account.id),
-            )?.id ??
-            lineAccounts[0]?.id ??
-            "",
-          amount: "",
-          budget: "",
-          pending: false,
-        },
-      ],
-    });
 
   return (
     <>
@@ -169,12 +112,12 @@ export function MovementDialog({
               aria-label="Tipo de movimiento"
               className="flex flex-wrap self-start border border-stone-strong bg-ivory-soft"
             >
-              {types.map((type) => (
+              {movementTypes.map((type) => (
                 <button
                   key={type.value}
                   type="button"
                   aria-pressed={draft.type === type.value}
-                  onClick={() => pickType(type.value)}
+                  onClick={() => setDraft(changeType(draft, type.value, accounts, budgets))}
                   className="min-h-[42px] border-r border-stone-line px-3.5 text-[13px] text-ink-soft transition-colors duration-500 last:border-r-0 hover:bg-[#eae2d2] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep aria-pressed:bg-primary aria-pressed:text-ivory"
                 >
                   {type.label}
@@ -225,7 +168,7 @@ export function MovementDialog({
               Sale de la cuenta
               <select
                 value={draft.from}
-                onChange={(event) => pickFrom(event.target.value)}
+                onChange={(event) => setDraft(changeFrom(draft, event.target.value, accounts))}
                 className="field px-3 text-sm font-normal"
               >
                 {accounts.map((account) => (
@@ -239,11 +182,7 @@ export function MovementDialog({
 
           <fieldset className="flex flex-col gap-3 border border-border bg-[#fffdf9] p-4">
             <legend className="px-1 text-[13px] font-semibold">
-              {isTransfer
-                ? "A qué cuentas llega"
-                : draft.type === "income"
-                  ? "En qué cuentas entra"
-                  : "De qué cuentas sale"}
+              {lineCopy[draft.type].title}
             </legend>
             {draft.lines.map((line, index) => {
               const last = index === draft.lines.length - 1;
@@ -260,7 +199,7 @@ export function MovementDialog({
                       onChange={(event) => updateLine(index, { account: event.target.value })}
                       className="field px-3 text-sm text-ink"
                     >
-                      {lineAccounts.map((account) => (
+                      {lineOptions.map((account) => (
                         <option key={account.id} value={account.id}>
                           {account.name}
                         </option>
@@ -294,7 +233,7 @@ export function MovementDialog({
                       className="field px-3 text-sm text-ink"
                     >
                       <option value="">
-                        {draft.type === "expense" ? "Ningún presupuesto" : "Ningún objetivo"}
+                        {lineCopy[draft.type].noBudget}
                       </option>
                       {budgetOptions.map((budget) => (
                         <option key={budget.id} value={budget.id}>
@@ -335,8 +274,8 @@ export function MovementDialog({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={addLine}
-                disabled={isTransfer && draft.lines.length >= lineAccounts.length}
+                onClick={() => setDraft(addLine(draft, accounts))}
+                disabled={!canAddLine(draft, accounts)}
                 className="action-secondary flex min-h-[42px] items-center gap-2 rounded-control px-3.5 text-[13px] font-medium disabled:opacity-50"
               >
                 <PlusIcon aria-hidden="true" size={16} />
@@ -376,31 +315,7 @@ export function MovementDialog({
             </div>
           )}
 
-          {balances.length ? (
-            <Outcome
-              cells={[
-                ...balances.map(({ account, change, balance }) => ({
-                  label: `${account.name} quedará en`,
-                  value: formatMoney(balance),
-                  note: change
-                    ? `${change > 0n ? "+" : "−"}${formatMoney(decimal(change < 0n ? -change : change))} respecto a ahora`
-                    : "Sin cambios",
-                  alert: balance.startsWith("-"),
-                })),
-                ...(debt && payment?.ok && payment.left
-                  ? [
-                      {
-                        label: `Quedará por pagar de ${debt.name}`,
-                        value: formatMoney(payment.left),
-                        note: movement?.interest_amount
-                          ? `Los intereses de este pago, ${formatMoney(movement.interest_amount)}, no cambian`
-                          : undefined,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          ) : null}
+          {outcome.length ? <Outcome cells={outcome} /> : null}
 
           {serverError ? (
             <p role="alert" className="text-sm text-danger">

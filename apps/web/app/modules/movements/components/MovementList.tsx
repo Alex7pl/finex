@@ -1,3 +1,18 @@
+import { formatMoney } from "@finex/shared/money.js";
+import {
+  balanceLabel,
+  defaultFilters,
+  pageSize,
+} from "@finex/shared/movements/movements.filters.js";
+import {
+  groupByDay,
+  movementRoute,
+  movementTitle,
+  timeOfDay,
+  transactionAmount,
+  type Party,
+} from "@finex/shared/movements/movements.format.js";
+import type { TransactionListItem } from "@finex/shared/transactions/transactions.schema.js";
 import {
   ArrowDownLeftIcon,
   ArrowRightIcon,
@@ -5,25 +20,9 @@ import {
   ArrowsLeftRightIcon,
 } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import type { TransactionListItem } from "@finex/shared/transactions/transactions.schema.js";
 import { AccountMark } from "../../accounts/components/AccountMark.js";
-import { formatMoney } from "../../dashboard/dashboard-money.js";
-import {
-  balanceLabel,
-  defaultFilters,
-  movementsHref,
-  pageSize,
-} from "../movements.filters.js";
-import {
-  budgetNames,
-  destinations,
-  groupByDay,
-  kindColor,
-  movementTitle,
-  timeOfDay,
-  transactionAmount,
-} from "../movements.format.js";
 import type { MovementsData } from "../movements.types.js";
+import { movementsHref } from "../movements.url.js";
 
 const kindIcon = {
   income: { Icon: ArrowDownLeftIcon, className: "bg-[#e3ecea] text-petrol" },
@@ -31,34 +30,13 @@ const kindIcon = {
   transfer: { Icon: ArrowsLeftRightIcon, className: "bg-ivory text-ink-muted" },
 };
 
-type Party = { name: string; color?: string | null };
-
-/* De dónde sale y a dónde va el dinero, en una línea. Un ingreso viene de su origen
-   y llega a cuentas; un gasto sale de cuentas hacia el presupuesto al que cuenta. */
-export function movementRoute(transaction: TransactionListItem): {
-  from: Party[];
-  to: Party[];
-  note: string | null;
-} {
-  const accounts = destinations(transaction);
-  const budgets = budgetNames(transaction);
-  if (transaction.kind === "expense")
-    return {
-      from: accounts,
-      to: budgets.length
-        ? budgets.map((name) => ({ name }))
-        : [{ name: "Sin asignar" }],
-      note: null,
-    };
-  return {
-    from:
-      transaction.kind === "transfer"
-        ? [transaction.from_account ?? { name: "Origen sin cuenta" }]
-        : [{ name: transaction.source?.name ?? "Ingreso" }],
-    to: accounts.length ? accounts : [{ name: "Sin destino" }],
-    note: budgets.length ? `cuenta para ${budgets.join(", ")}` : null,
-  };
-}
+/* Ingresos en petróleo, gastos en terracota y transferencias en piedra: ni entra ni sale dinero. */
+export const kindColor = (kind: TransactionListItem["kind"]) =>
+  ({
+    income: "text-petrol",
+    expense: "text-terracotta-deep",
+    transfer: "text-ink-muted",
+  })[kind];
 
 function Parties({ items }: { items: readonly Party[] }) {
   return (

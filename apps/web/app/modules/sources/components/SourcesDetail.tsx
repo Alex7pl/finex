@@ -1,27 +1,22 @@
+import { shortDate } from "@finex/shared/dates.js";
+import type { SourceDto, SourceHistory } from "@finex/shared/ledger/ledger.schema.js";
+import { movementTitle, transactionAmount } from "@finex/shared/movements/movements.format.js";
+import { eur, euros } from "@finex/shared/planning/planning.metrics.js";
+import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
+import {
+  pendingLine,
+  sourceDetail,
+  sourceFacts,
+  type PendingLine,
+  type SourceCard,
+} from "@finex/shared/sources/sources.metrics.js";
+import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
 import { PauseIcon, PencilSimpleIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import type { SourceDto, SourceHistory } from "@finex/shared/ledger/ledger.schema.js";
-import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
 import { LevelOrb } from "@/components/art/Paint.js";
-import { formatMoney } from "../../dashboard/dashboard-money.js";
-import { movementTitle, transactionAmount } from "../../movements/movements.format.js";
-import { eur, euros } from "../../planning/planning.metrics.js";
-import { sourcesCopy } from "../sources.copy.js";
-import { rateText, sourceDetail, type SourceCard } from "../sources.metrics.js";
 import { SourcesCurve } from "./SourcesCurve.js";
 import { useSourceFetcher } from "./SourcesDialogs.js";
 
-const shortDate = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
-  month: "short",
-  timeZone: "Europe/Madrid",
-});
-const longDate = new Intl.DateTimeFormat("es-ES", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "Europe/Madrid",
-});
 const polyptych = "polyptych grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))]";
 const barTone = {
   current: "bg-gold-deep",
@@ -64,51 +59,20 @@ export function SourcesDetail({
   const { fetcher, pending } = useSourceFetcher();
   const tone = card.alert ? "text-terracotta-deep" : "text-petrol";
   // The first pending line among the latest movements is what the main action settles.
-  const waiting = movements
-    .flatMap((movement) =>
-      movement.splits
-        .filter((line) => line.state === "Pending")
-        .map((line) => ({ movement: movement.id, line: line.id })),
-    )
-    .at(0);
+  const waiting = movements.map(pendingLine).find((line) => line !== null);
   const canPay = item.is_active && !card.done;
-  const settle = (ids: { movement: string; line: string }, text: string, className: string) => (
+  const settle = (ids: PendingLine, text: string, className: string) => (
     <fetcher.Form method="post" action="/movements">
       <input type="hidden" name="intent" value="settle" />
-      <input type="hidden" name="movement_id" value={ids.movement} />
-      <input type="hidden" name="line_id" value={ids.line} />
+      <input type="hidden" name="movement_id" value={ids.movement_id} />
+      <input type="hidden" name="line_id" value={ids.line_id} />
       <button type="submit" disabled={pending} className={className}>
         {text}
       </button>
     </fetcher.Form>
   );
   const tallest = Math.max(1, detail.expected, ...(detail.bars ?? []).map((bar) => bar.amount));
-  const facts = [
-    ["Cuenta", accountName],
-    ["Categoría", categoryName],
-    ...(item.kind === "income"
-      ? [["Importe", `${formatMoney(item.amount ?? "0")} al mes`]]
-      : !card.fixed
-        ? [["Cuota", `${formatMoney(item.amount ?? "0")} al mes`], ["Tipo", "Sin fin: se paga cada mes"]]
-        : [
-            ["Forma de pago", card.atMaturity ? "De una vez, al vencimiento" : "En cuotas mensuales"],
-            ["Capital", formatMoney(item.capital ?? "0")],
-            [
-              "Intereses",
-              item.interest_rate
-                ? `${rateText(item.interest_rate)} anual${card.atMaturity ? " compuesto" : ""}`
-                : item.interests
-                  ? `${formatMoney(item.interests)} en total`
-                  : "Sin intereses",
-            ],
-            [
-              card.atMaturity ? "Vencimiento" : "Fecha límite",
-              item.time_limit ? longDate.format(new Date(item.time_limit)) : "Sin fecha",
-            ],
-          ]),
-    ["Estado", card.done ? "Saldada" : item.is_active ? "Activo" : "En pausa"],
-    ["Movimientos", String(item.transaction_count)],
-  ];
+  const facts = sourceFacts(item, card, accountName, categoryName);
 
   return (
     <section
@@ -144,7 +108,6 @@ export function SourcesDetail({
             <fetcher.Form method="post" action={copy.path}>
               <input type="hidden" name="intent" value="toggle-source" />
               <input type="hidden" name="source_id" value={item.id} />
-              <input type="hidden" name="source_name" value={item.name} />
               <input type="hidden" name="active" value={String(!item.is_active)} />
               <button
                 type="submit"
@@ -324,14 +287,14 @@ export function SourcesDetail({
           ) : (
             <ul className="border border-[#d3c8b3] bg-ivory-soft px-5">
               {movements.map((movement) => {
-                const line = movement.splits.find((split) => split.state === "Pending");
+                const line = pendingLine(movement);
                 return (
                   <li
                     key={movement.id}
                     className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-line py-3 last:border-0"
                   >
                     <span className="w-14 font-mono text-[11px] uppercase tracking-[0.08em] text-gold-ink">
-                      {shortDate.format(new Date(movement.created_at))}
+                      {shortDate(movement.created_at)}
                     </span>
                     <span className="flex-[1_1_120px] text-sm">{movementTitle(movement)}</span>
                     <span className={`text-xs ${line ? "text-terracotta-deep" : "text-ink-muted"}`}>
@@ -342,7 +305,7 @@ export function SourcesDetail({
                     </strong>
                     {line && item.is_active
                       ? settle(
-                          { movement: movement.id, line: line.id },
+                          line,
                           copy.settle,
                           "action-secondary min-h-11 rounded-control px-3 text-[13px] font-medium",
                         )

@@ -1,4 +1,4 @@
-import type { FieldErrors, LoginField, RegisterField } from "./auth.validation.js";
+import type { FieldErrors, LoginField, RegisterField } from "@finex/shared/auth/auth.validation.js";
 
 export type AuthMode = "login" | "register";
 

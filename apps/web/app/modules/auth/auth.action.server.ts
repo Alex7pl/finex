@@ -1,23 +1,24 @@
-import { ApiError } from "@/libs/api-error.js";
-import type { ServerHttpResult } from "@/libs/http.server.js";
 import type {
   LoginInput,
   LoginResponse,
   RegisterInput,
   RegisterResponse,
 } from "@finex/shared/auth/auth.schema.js";
+import {
+  authErrors,
+  hasErrors,
+  validateLogin,
+  validateRegister,
+} from "@finex/shared/auth/auth.validation.js";
 import { data } from "react-router";
+import { ApiError } from "@/libs/api-error.js";
+import type { ServerHttpResult } from "@/libs/http.server.js";
 import { authApi } from "./auth.api.server.js";
 import type {
   AuthActionData,
   AuthActionFailure,
   AuthMode,
 } from "./auth.types.js";
-import {
-  hasErrors,
-  validateLogin,
-  validateRegister,
-} from "./auth.validation.js";
 
 interface AuthApi {
   login(
@@ -40,24 +41,9 @@ function expectedAuthError(
   intent: AuthMode,
 ): AuthActionFailure | null {
   if (!(error instanceof ApiError)) return null;
-
-  if (intent === "login" && error.code === "UserNotFound") {
-    return {
-      ok: false,
-      intent,
-      fieldErrors: {},
-      formError: "El correo o la contraseña no son correctos.",
-    };
-  }
-  if (intent === "register" && error.code === "UserAlreadyExists") {
-    return {
-      ok: false,
-      intent,
-      fieldErrors: {},
-      formError: "Ya existe una cuenta con ese correo o nombre de usuario.",
-    };
-  }
-  return null;
+  const messages: Record<string, string> = authErrors[intent];
+  const formError = messages[error.code];
+  return formError ? { ok: false, intent, fieldErrors: {}, formError } : null;
 }
 
 function actionData(payload: AuthActionData, headers?: Headers) {

@@ -1,19 +1,19 @@
+import { transferPreview } from "@finex/shared/accounts/accounts.metrics.js";
+import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import { cents, formatMoney, type OutcomeCell } from "@finex/shared/money.js";
 import { ArrowsDownUpIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
-import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import type { ActionData } from "@/libs/action-data.js";
 import { notify } from "@/libs/notifications.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import { cents, decimal, formatMoney } from "../../dashboard/dashboard-money.js";
-import { parseAmountInput } from "../accounts.form.js";
-import type { AccountsActionData } from "../accounts.types.js";
 import { AccountMark } from "./AccountMark.js";
 import { ColorField } from "./ColorField.js";
 
 /* Cada diálogo envía a la acción de /accounts; al terminar bien, avisa y se cierra.
    La ruta revalida su loader sola, así que saldos y listas llegan actualizados. */
 function useAccountsFetcher(onDone: () => void) {
-  const fetcher = useFetcher<AccountsActionData>();
+  const fetcher = useFetcher<ActionData>();
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok) {
       notify.success(fetcher.data.message);
@@ -74,7 +74,7 @@ export function Actions({
 export function Outcome({
   cells,
 }: {
-  cells: readonly { label: string; value: string; note?: string; alert?: boolean }[];
+  cells: readonly OutcomeCell[];
 }) {
   return (
     <dl
@@ -146,8 +146,6 @@ export function AccountFormDialog({
   );
 }
 
-const quickAmounts = ["50.00", "100.00", "250.00"];
-
 export function TransferDialog({
   accounts,
   initialFromId,
@@ -165,16 +163,7 @@ export function TransferDialog({
   const [amount, setAmount] = useState("");
   const from = accounts.find((account) => account.id === fromId);
   const to = accounts.find((account) => account.id === toId);
-  const parsed = parseAmountInput(amount);
-  const moved = parsed && fromId !== toId ? cents(parsed) : 0n;
-  const fromAfter = from ? cents(from.balance) - moved : 0n;
-  const localError =
-    fromId === toId
-      ? "El origen y el destino tienen que ser cuentas distintas."
-      : from && moved > cents(from.balance)
-        ? `No hay saldo suficiente en ${from.name}.`
-        : null;
-  const available = from ? cents(from.balance) : 0n;
+  const preview = transferPreview(from, to, amount);
 
   return (
     <DashboardDialog title="Transferir entre cuentas" onClose={onClose}>
@@ -236,27 +225,18 @@ export function TransferDialog({
             className="field min-h-16 px-3 font-serif text-[34px] font-normal tabular-nums"
           />
         </label>
-        {available > 0n ? (
+        {preview.quick.length ? (
           <div className="-mt-2 flex flex-wrap gap-1.5">
-            {quickAmounts
-              .filter((value) => cents(value) < available)
-              .map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setAmount(formatMoney(value))}
-                  className="action-secondary min-h-9 rounded-control px-3 text-[13px] tabular-nums"
-                >
-                  {formatMoney(value)}
-                </button>
-              ))}
-            <button
-              type="button"
-              onClick={() => setAmount(formatMoney(decimal(available)))}
-              className="action-secondary min-h-9 rounded-control px-3 text-[13px] tabular-nums"
-            >
-              Todo · {formatMoney(decimal(available))}
-            </button>
+            {preview.quick.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                onClick={() => setAmount(option.amount)}
+                className="action-secondary min-h-9 rounded-control px-3 text-[13px] tabular-nums"
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         ) : null}
         <label className="flex flex-col gap-2 text-sm font-medium">
@@ -271,33 +251,12 @@ export function TransferDialog({
             className="field px-3 font-normal"
           />
         </label>
-        {from && to && fromId !== toId ? (
-          <dl className="grid grid-cols-2 gap-px border border-[#dcc9a4] bg-[#dcc9a4]">
-            <div className="flex flex-col gap-1 bg-parchment px-4 py-3.5">
-              <dt className="text-xs text-secondary-foreground">
-                {from.name} quedará en
-              </dt>
-              <dd
-                className={`font-serif text-2xl font-medium tabular-nums ${fromAfter < 0n ? "text-danger" : ""}`}
-              >
-                {formatMoney(decimal(fromAfter))}
-              </dd>
-            </div>
-            <div className="flex flex-col gap-1 bg-parchment px-4 py-3.5">
-              <dt className="text-xs text-secondary-foreground">
-                {to.name} quedará en
-              </dt>
-              <dd className="font-serif text-2xl font-medium tabular-nums">
-                {formatMoney(decimal(cents(to.balance) + moved))}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-        <FormError message={localError ?? error} />
+        {preview.outcome.length ? <Outcome cells={preview.outcome} /> : null}
+        <FormError message={preview.error ?? error} />
         <Actions
           onCancel={onClose}
           pending={pending}
-          disabled={localError !== null}
+          disabled={preview.error !== null}
           label="Transferir"
           pendingLabel="Transfiriendo…"
         />

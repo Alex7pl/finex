@@ -1,12 +1,10 @@
-import { Link, useNavigation } from "react-router";
-import type { DashboardData } from "../dashboard.types.js";
 import {
-  dashboardHref,
-  madridMonth,
-  monthLabel,
-  shiftMonth,
-} from "../dashboard-period.js";
-import { ProfileDialog } from "./ProfileDialog.js";
+  dashboardWidgetIds,
+  type DashboardWidgetId,
+} from "@finex/shared/dashboard/dashboard-layout.js";
+import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
+import { widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
+import { madridMonth, monthLabel, shiftMonth } from "@finex/shared/dates.js";
 import {
   ArrowCounterClockwiseIcon,
   CaretLeftIcon,
@@ -17,17 +15,15 @@ import {
   SlidersHorizontalIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
+import { Link, useNavigation } from "react-router";
 import { PaintDefs } from "@/components/art/Paint.js";
 import { notify } from "@/libs/notifications.js";
-import {
-  dashboardWidgetIds,
-  type DashboardWidgetId,
-} from "../dashboard-layout.js";
+import { dashboardHref } from "../dashboard.url.js";
 import { useDashboardLayout } from "../hooks/useDashboardLayout.js";
-import { dashboardWidgetRegistry } from "../widgets/widget-registry.js";
 import { DashboardBackdrop } from "./DashboardBackdrop.js";
 import { DashboardSidebar, MobileNavigation } from "./DashboardNavigation.js";
 import { DashboardWidgetGrid } from "./DashboardWidgetGrid.js";
+import { ProfileDialog } from "./ProfileDialog.js";
 import { WidgetCatalog } from "./WidgetCatalog.js";
 
 const monthStep =
@@ -62,14 +58,14 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
 
   function addWidget(widgetId: DashboardWidgetId) {
     add(widgetId);
-    const title = dashboardWidgetRegistry[widgetId].title;
+    const title = widgetCopy[widgetId].title;
     setLayoutMessage(`${title} añadido al dashboard.`);
     notify.success(`${title} añadido.`);
   }
 
   function removeWidget(widgetId: DashboardWidgetId) {
     remove(widgetId);
-    const title = dashboardWidgetRegistry[widgetId].title;
+    const title = widgetCopy[widgetId].title;
     setLayoutMessage(`${title} quitado del dashboard.`);
     notify.info(`${title} ocultado. Puedes recuperarlo desde Añadir widgets.`);
   }

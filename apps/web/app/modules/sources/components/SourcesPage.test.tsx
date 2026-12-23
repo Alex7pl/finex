@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { dashboardFixture } from "../../dashboard/dashboard.fixtures.test-support.js";
+import { dashboardFixture } from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
 import {
   car, debts, dividends, empty, family, incomes, month, mortgage, mortgageHistory, rental,
   rentalHistory, salary, salaryHistory, sofa, today,
-} from "../sources.fixtures.test-support.js";
+} from "@finex/shared/sources/sources.fixtures.test-support.js";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import type { SourcesData } from "../sources.types.js";
 import { DeleteSourceDialog, PaymentDialog, SourceFormDialog } from "./SourcesDialogs.js";
 import { SourcesPage } from "./SourcesPage.js";

@@ -1,31 +1,27 @@
-import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
-import { Link } from "react-router";
 import type {
   BudgetDto,
   BudgetHistory,
 } from "@finex/shared/budgets/budgets.schema.js";
-import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
-import { LevelOrb } from "@/components/art/Paint.js";
+import { shortDate } from "@finex/shared/dates.js";
 import {
   destinations,
-  kindColor,
   movementTitle,
   transactionAmount,
-} from "../../movements/movements.format.js";
-import { periodLabel, planningCopy } from "../planning.copy.js";
+} from "@finex/shared/movements/movements.format.js";
+import { periodLabel, planningCopy } from "@finex/shared/planning/planning.copy.js";
 import {
   euros,
   periodProgress,
   planningDetail,
   type PlanningCard,
-} from "../planning.metrics.js";
+} from "@finex/shared/planning/planning.metrics.js";
+import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { Link } from "react-router";
+import { LevelOrb } from "@/components/art/Paint.js";
+import { kindColor } from "../../movements/components/MovementList.js";
 import { PlanningChart } from "./PlanningChart.js";
 
-const shortDate = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
-  month: "short",
-  timeZone: "Europe/Madrid",
-});
 const polyptych = "polyptych grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))]";
 
 export function PlanningDetail({
@@ -256,7 +252,7 @@ export function PlanningDetail({
                   className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-line py-3 last:border-0"
                 >
                   <span className="w-14 font-mono text-[11px] uppercase tracking-[0.08em] text-gold-ink">
-                    {shortDate.format(new Date(movement.created_at))}
+                    {shortDate(movement.created_at)}
                   </span>
                   <span className="flex-[1_1_120px] text-sm">
                     {movementTitle(movement)}

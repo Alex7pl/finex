@@ -1,86 +1,41 @@
+import { sourcesWidget } from "@finex/shared/dashboard/dashboard.widgets.js";
+import type { SourceKind } from "@finex/shared/ledger/ledger.schema.js";
+import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
 import { LevelOrb } from "@/components/art/Paint.js";
-import { eur } from "../../planning/planning.metrics.js";
-import { sourcesCopy } from "../../sources/sources.copy.js";
-import {
-  matchesStatus,
-  monthName,
-  sourceCard,
-  sourcesHref,
-  sourcesSummary,
-} from "../../sources/sources.metrics.js";
-import type { SourceKind } from "../../sources/sources.types.js";
+import { shelfHref } from "@/libs/shelf-url.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
 import { WidgetEmpty, WidgetRow, WidgetRows, WidgetShell } from "./WidgetShell.js";
 
-/* Ingresos fijos y Deudas son el mismo widget, como sus páginas: las cifras y
-   las palabras salen de sources.metrics y sources.copy. */
-function SourcesWidget({
-  kind,
-  dashboard: { incomes, debts, filters },
-}: DashboardWidgetProps & { kind: SourceKind }) {
-  const copy = sourcesCopy[kind];
-  const income = kind === "income";
-  const items = income ? incomes : debts;
-  const month = filters.month;
-  const shell = {
-    id: income ? "ingresos" : "deudas",
-    title: copy.shelf,
-    to: copy.path,
-    door: income ? "Ver ingresos" : "Ver deudas",
-  };
-  if (!items.length)
+/* Ingresos fijos y Deudas son el mismo widget, como sus páginas. */
+function SourcesWidget({ kind, dashboard }: DashboardWidgetProps & { kind: SourceKind }) {
+  const { path } = sourcesCopy[kind];
+  const shell = { widget: kind === "income" ? "incomes" : "debts", to: path } as const;
+  const summary = sourcesWidget(kind, dashboard);
+  if (!summary)
     return (
       <WidgetShell {...shell}>
-        <WidgetEmpty>
-          {income
-            ? "Aún no tienes ingresos fijos."
-            : "Aún no tienes deudas apuntadas."}
-        </WidgetEmpty>
+        <WidgetEmpty widget={shell.widget} />
       </WidgetShell>
     );
 
-  const summary = sourcesSummary(kind, items, income ? debts : incomes, month);
-  const stat = (label: string) => summary.stats.find((entry) => entry.label === label)!;
-  const first = summary.stats[0];
-  // Los que cuentan este mes, y delante los que esperan su cobro o su cuota.
-  const waiting = { pend: 0, todo: 1 } as Record<string, number>;
-  const rows = items
-    .filter(matchesStatus("a", month))
-    .map((item) => ({ item, card: sourceCard(item, month) }))
-    .sort((a, b) => (waiting[a.card.state] ?? 2) - (waiting[b.card.state] ?? 2));
-  const toCollect = income ? stat("Por cobrar este mes").value : "";
-  const freeIn = income ? "" : stat("Libre de deudas en").value;
+  const { rows, ...figures } = summary;
   return (
-    <WidgetShell
-      {...shell}
-      label={copy.total}
-      big={summary.total}
-      line={
-        income
-          ? toCollect === eur(0)
-            ? `Todo cobrado en ${monthName(month)}`
-            : `${toCollect} por cobrar este mes`
-          : freeIn === "—"
-            ? "Sin fecha de fin"
-            : `Libre de deudas en ${freeIn}`
-      }
-      stats={[first, stat(income ? "Tras tus cuotas" : "De tus ingresos fijos")]}
-    >
+    <WidgetShell {...shell} {...figures}>
       <WidgetRows items={rows}>
-        {({ item, card }) => (
+        {({ id, name, card }) => (
           <WidgetRow
-            key={item.id}
-            to={sourcesHref(copy.path, { status: "all", selected: item.id })}
+            key={id}
+            to={shelfHref(path, { status: "all", selected: id })}
             mark={
               <LevelOrb
                 percent={card.fill}
-                label={`${item.name}: ${card.status}`}
+                label={`${name}: ${card.status}`}
                 size={40}
                 tone={card.tone}
                 dashed={card.dashed}
               />
             }
-            name={item.name}
+            name={name}
             line={card.line}
             tone={card.alert ? "alert" : "ok"}
             big={card.big}

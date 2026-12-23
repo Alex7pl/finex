@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { DashboardPage } from "./DashboardPage.js";
 import {
   accountId,
   dashboardFixture,
-} from "../dashboard.fixtures.test-support.js";
-import type { DashboardData } from "../dashboard.types.js";
+} from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
+import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { DashboardPage } from "./DashboardPage.js";
 
 function render(dashboard: DashboardData) {
   const router = createMemoryRouter(

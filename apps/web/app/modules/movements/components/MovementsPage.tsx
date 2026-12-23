@@ -1,7 +1,9 @@
+import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import { cents, formatMoney } from "@finex/shared/money.js";
+import { periods } from "@finex/shared/movements/movements.filters.js";
+import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
 import { ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
-import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
-import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
 import { PaintDefs } from "@/components/art/Paint.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
@@ -9,8 +11,6 @@ import {
   MobileNavigation,
 } from "../../dashboard/components/DashboardNavigation.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
-import { cents, formatMoney } from "../../dashboard/dashboard-money.js";
-import { periods } from "../movements.filters.js";
 import type { MovementsData } from "../movements.types.js";
 import { DeleteMovementDialog } from "./DeleteMovementDialog.js";
 import { MovementDetail } from "./MovementDetail.js";

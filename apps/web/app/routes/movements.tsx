@@ -1,17 +1,16 @@
+import { movementsCommands } from "@finex/shared/movements/movements.commands.js";
 import { data } from "react-router";
-import type { Route } from "./+types/movements";
+import { commandAction } from "@/libs/command-action.server.js";
 import { routeAction, routeHandler } from "@/libs/route-handler.server.js";
-import { movementsAction } from "@/modules/movements/movements.action.server.js";
 import { movementsApi } from "@/modules/movements/movements.api.server.js";
 import { MovementsPage } from "@/modules/movements/components/MovementsPage.js";
+import type { Route } from "./+types/movements";
 
 export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await movementsApi.load(request);
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(({ request }: Route.ActionArgs) =>
-  movementsAction(request),
-);
+export const action = routeAction(commandAction(movementsCommands));
 export function meta() {
   return [
     { title: "Movimientos | FineX" },

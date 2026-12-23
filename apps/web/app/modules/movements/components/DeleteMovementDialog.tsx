@@ -1,11 +1,11 @@
+import { longDate, movementTitle, transactionAmount } from "@finex/shared/movements/movements.format.js";
+import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
-import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
+import type { ActionData } from "@/libs/action-data.js";
 import { notify } from "@/libs/notifications.js";
 import { Actions, FormError } from "../../accounts/components/AccountDialogs.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import { longDate, movementTitle, transactionAmount } from "../movements.format.js";
-import type { MovementsActionData } from "../movements.types.js";
 
 export function DeleteMovementDialog({
   movement,
@@ -14,7 +14,7 @@ export function DeleteMovementDialog({
   movement: TransactionDetail;
   onClose: () => void;
 }) {
-  const fetcher = useFetcher<MovementsActionData>();
+  const fetcher = useFetcher<ActionData>();
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok) {
       notify.success(fetcher.data.message);

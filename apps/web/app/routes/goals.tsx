@@ -1,20 +1,17 @@
+import { planningCommands } from "@finex/shared/planning/planning.commands.js";
+import { planningCopy } from "@finex/shared/planning/planning.copy.js";
 import { data } from "react-router";
-import type { Route } from "./+types/goals";
+import { commandAction } from "@/libs/command-action.server.js";
 import { routeAction, routeHandler } from "@/libs/route-handler.server.js";
-import { createPlanningAction } from "@/modules/planning/planning.action.server.js";
 import { planningApi } from "@/modules/planning/planning.api.server.js";
-import { planningCopy } from "@/modules/planning/planning.copy.js";
 import { PlanningPage } from "@/modules/planning/components/PlanningPage.js";
-
-const planningAction = createPlanningAction("saving");
+import type { Route } from "./+types/goals";
 
 export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await planningApi.load(request, "saving");
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(({ request }: Route.ActionArgs) =>
-  planningAction(request),
-);
+export const action = routeAction(commandAction(planningCommands("saving")));
 export function meta() {
   return [
     { title: planningCopy.saving.title },
