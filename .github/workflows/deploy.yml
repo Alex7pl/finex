@@ -3,6 +3,8 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # La app móvil no se despliega aquí
+    paths-ignore: ["apps/mobile/**"]
 
 # Nunca dos despliegues a la vez
 concurrency: deploy
@@ -27,6 +29,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @finex/api test
       - run: pnpm --filter @finex/web test
+      - run: pnpm --filter @finex/mobile test
 
   deploy:
     needs: test

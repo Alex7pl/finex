@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "FineX",
+    "slug": "finex",
+    "scheme": "finex",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "com.alex7pl.finex"
+    },
+    "android": {
+      "package": "com.alex7pl.finex"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        { "backgroundColor": "#0d1a21", "image": "./assets/splash-icon.png", "imageWidth": 120 }
+      ]
+    ]
+  }
+}

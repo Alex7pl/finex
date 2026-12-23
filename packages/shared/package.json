@@ -7,10 +7,6 @@
     "./*.js": {
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
-    },
-    "./**/*.js": {
-      "types": "./dist/**/*.d.ts",
-      "default": "./dist/**/*.js"
     }
   },
   "scripts": {
