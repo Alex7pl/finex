@@ -85,13 +85,15 @@ export const ScreenTitle = ({ children, em, sub }: ScreenTitleProps) => (
 
 interface ScreenProps extends Omit<ScreenBarProps, "scrolled"> {
   background?: string;
+  /** Its title is always in the bar: there is no big one. */
+  titled?: boolean;
   /** Actions that stay in sight. */
   footer?: ReactNode;
   children: ReactNode;
 }
 
 /** A page that scrolls under its bar. */
-export function Screen({ background = color.canvas, footer, children, ...bar }: ScreenProps) {
+export function Screen({ background = color.canvas, titled = false, footer, children, ...bar }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const { scrolled, onScroll } = useScrolled();
   const refresh = useRefresh();
@@ -100,7 +102,7 @@ export function Screen({ background = color.canvas, footer, children, ...bar }: 
   useScrollToTop(scroll);
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
-      <ScreenBar {...bar} scrolled={scrolled} />
+      <ScreenBar {...bar} scrolled={titled || scrolled} />
       <ScrollView
         ref={scroll}
         onScroll={onScroll}

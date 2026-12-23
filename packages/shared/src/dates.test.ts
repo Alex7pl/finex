@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { daysInMonth, madridDay, madridMonth, monthLabel, monthStart, shiftMonth } from "./dates.js";
+import { dayEnd, daysInMonth, madridDay, madridMonth, monthLabel, monthStart, shiftMonth } from "./dates.js";
 
 test("days and months are those of Madrid, not of UTC", () => {
   assert.equal(madridDay(new Date("2026-11-30T23:30:00Z")), "2026-12-01");
@@ -23,4 +23,11 @@ test("months shift across years and count their days", () => {
   assert.equal(shiftMonth("2026-12", 1), "2027-01");
   assert.equal(shiftMonth("2026-12", -5), "2026-07");
   assert.equal(daysInMonth("2028-02"), 29);
+});
+
+test("a day ends at midnight in Madrid, also when the clocks change", () => {
+  assert.equal(dayEnd(new Date("2026-12-31T12:00:00Z")).toISOString(), "2026-12-31T23:00:00.000Z");
+  assert.equal(dayEnd(new Date("2026-07-14T22:30:00Z")).toISOString(), "2026-07-15T22:00:00.000Z");
+  assert.equal(dayEnd(new Date("2026-03-28T12:00:00Z")).toISOString(), "2026-03-28T23:00:00.000Z");
+  assert.equal(dayEnd(new Date("2026-03-29T12:00:00Z")).toISOString(), "2026-03-29T22:00:00.000Z");
 });

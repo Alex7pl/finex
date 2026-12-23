@@ -29,13 +29,24 @@ interface LineChartProps {
   node: string;
   /** Written under its line, on the left; over it and on the right when the curve starts from there. */
   limit?: { y: number; label: string; color: string; start?: boolean };
+  /** Labels under the plot, evenly spread over the part of it they reach (0–100). */
   ticks: readonly string[];
+  reach?: number;
+  /** Amounts at the left of the plot, each with its line. */
+  scale?: readonly { y: number; label: string }[];
+  /** Over night. */
+  dark?: boolean;
   /** Replaces the points when there are none. */
   empty?: string;
   height?: number;
 }
 
-export function LineChart({ label, lines, area, points, node, limit, ticks, empty, height = 200 }: LineChartProps) {
+const day = { quiet: color.inkMuted, base: color.stoneStrong, tip: color.primary, eyebrow: color.gold, text: color.ivory };
+const night = { quiet: color.mist, base: "transparent", tip: color.ivory, eyebrow: color.goldInk, text: color.primary };
+
+export function LineChart({ label, lines, area, points, node, limit, ticks, reach = 100, scale = [], dark, empty, height = 200 }: LineChartProps) {
+  const look = dark ? night : day;
+  const inset = scale.length ? { marginLeft: 58 } : null;
   const [picked, setPicked] = useState<number | null>(null);
   const width = useRef(1);
   const last = points.length - 1;
@@ -73,9 +84,12 @@ export function LineChart({ label, lines, area, points, node, limit, ticks, empt
           onAccessibilityAction={({ nativeEvent }) =>
             setPicked(Math.max(0, Math.min(last, at + (nativeEvent.actionName === "increment" ? 1 : -1))))
           }
-          style={[styles.plot, { height }]}
+          style={[styles.plot, inset, { height, borderBottomColor: look.base }]}
         >
           <Svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
+            {scale.map(({ y }) => (
+              <Path key={y} d={`M0 ${y}H100`} stroke="rgba(241,233,218,0.12)" vectorEffect="non-scaling-stroke" />
+            ))}
             <Path d={area.d} fill={area.color} fillOpacity={area.opacity} />
             {[...lines].reverse().map((line, index) =>
               line.d ? (
@@ -92,6 +106,9 @@ export function LineChart({ label, lines, area, points, node, limit, ticks, empt
               ) : null,
             )}
           </Svg>
+          {scale.map(({ y, label: amount }) => (
+            <Txt key={y} size={11} color={look.quiet} numberOfLines={1} style={[styles.amount, { top: `${y}%` }]}>{amount}</Txt>
+          ))}
           {limit ? (
             <Txt
               size={12}
@@ -106,20 +123,22 @@ export function LineChart({ label, lines, area, points, node, limit, ticks, empt
               <View style={[styles.reading, { left: `${point.x}%`, backgroundColor: node }]} />
               <View style={[styles.node, { left: `${point.x}%`, top: `${point.y}%`, backgroundColor: node }]} />
               {/* Close to the edges it stops following the point, not to be cut. */}
-              <View style={[styles.tip, { left: `${Math.max(32, Math.min(68, point.x))}%` }]}>
-                <Txt size={12} color={color.gold}>{point.label}</Txt>
-                <Txt size={12} color={color.ivory}>{point.text}</Txt>
+              <View style={[styles.tip, { left: `${Math.max(32, Math.min(68, point.x))}%`, backgroundColor: look.tip }]}>
+                <Txt size={12} color={look.eyebrow}>{point.label}</Txt>
+                <Txt size={12} color={look.text}>{point.text}</Txt>
               </View>
             </>
           ) : (
             <View style={styles.empty}>
-              <Txt size={14} color={color.inkMuted} style={{ textAlign: "center" }}>{empty}</Txt>
+              <Txt size={14} color={look.quiet} style={{ textAlign: "center" }}>{empty}</Txt>
             </View>
           )}
         </View>
       </GestureDetector>
-      <View style={styles.ticks}>
-        {ticks.map((tick, index) => <Txt key={index} size={11} color={color.inkMuted}>{tick}</Txt>)}
+      <View style={[styles.ticks, inset]}>
+        <View style={[styles.tickRow, { width: `${reach}%` }]}>
+          {ticks.map((tick, index) => <Txt key={index} size={11} color={look.quiet}>{tick}</Txt>)}
+        </View>
       </View>
       <View style={styles.legend}>
         {lines.map((line) =>
@@ -128,7 +147,7 @@ export function LineChart({ label, lines, area, points, node, limit, ticks, empt
               <Svg width={16} height={2}>
                 <Line x1={0} x2={16} y1={1} y2={1} stroke={line.color} strokeWidth={2} strokeDasharray={line.dash} />
               </Svg>
-              <Txt size={12} color={color.inkMuted}>{line.name}</Txt>
+              <Txt size={12} color={look.quiet}>{line.name}</Txt>
             </View>
           ) : null,
         )}
@@ -138,7 +157,8 @@ export function LineChart({ label, lines, area, points, node, limit, ticks, empt
 }
 
 const styles = StyleSheet.create({
-  plot: { marginTop: 34, borderBottomWidth: 1, borderBottomColor: color.stoneStrong },
+  plot: { marginTop: 34, borderBottomWidth: 1 },
+  amount: { position: "absolute", right: "100%", width: 58, transform: [{ translateY: "-50%" }] },
   limit: { position: "absolute", marginVertical: 3 },
   reading: { position: "absolute", top: 0, bottom: 0, width: 1, opacity: 0.6 },
   node: { position: "absolute", width: 11, height: 11, marginLeft: -5, marginTop: -5, borderRadius: 6, boxShadow: "0 0 10px rgba(221,191,138,0.8)" },
@@ -151,10 +171,11 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     flexDirection: "row",
     gap: 7,
-    backgroundColor: color.primary,
   },
   empty: { ...StyleSheet.absoluteFill, paddingHorizontal: 24, alignItems: "center", justifyContent: "center" },
-  ticks: { marginTop: 6, flexDirection: "row", justifyContent: "space-between" },
+  ticks: { marginTop: 6 },
+  // Early in the month its days take hardly any room: their labels still need some.
+  tickRow: { minWidth: 150, flexDirection: "row", justifyContent: "space-between" },
   legend: { marginTop: 10, flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 },
   key: { flexDirection: "row", alignItems: "center", gap: 6 },
 });

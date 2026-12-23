@@ -24,6 +24,7 @@ presupuestos, objetivos de ahorro, deudas e ingresos, identificados con `Mock ·
 Documentación principal:
 
 - [Arquitectura frontend y BFF](docs/frontend-architecture.md)
+- [App para iPhone y Android](apps/mobile/README.md)
 - [Guía de desarrollo](docs/dev-guide.md)
 - [Deudas, ingresos y devengo](docs/ledger-api.md)
 - [Composición de componentes](apps/web/COMPONENT_COMPOSITION.md)
