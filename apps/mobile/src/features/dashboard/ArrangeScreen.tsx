@@ -3,7 +3,7 @@ import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
 import { balanceSummary, widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
 import { router } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "@/ui/Button";
 import { MenuRow, SectionTitle } from "@/ui/List";
 import { Screen } from "@/ui/Screen";
@@ -16,6 +16,9 @@ import { Tile } from "./Tile";
 import { useDashboard } from "./useDashboard";
 import { widgets } from "./widgets";
 
+/** Android takes a swipe from the last 30 points of the screen as "back", and the corners are pulled from there. */
+const side = Platform.OS === "android" ? 32 : gutter;
+
 /** The figure that tells a widget from the others. */
 function figure(id: DashboardWidgetId, data: DashboardData) {
   if (id === "balance") return balanceSummary(data).big;
@@ -27,7 +30,7 @@ function figure(id: DashboardWidgetId, data: DashboardData) {
 export function ArrangeScreen() {
   const layout = useLayout();
   const { data } = useDashboard();
-  const width = useWindowDimensions().width - 2 * gutter;
+  const width = useWindowDimensions().width - 2 * side;
   /** The tile under the finger. */
   const [held, setHeld] = useState<DashboardWidgetId | null>(null);
   /** The tile that was pressed and waits for the place it has to take. */
@@ -55,7 +58,7 @@ export function ArrangeScreen() {
         </>
       }
     >
-      <View style={{ paddingHorizontal: gutter, paddingTop: 12 }}>
+      <View style={{ paddingHorizontal: side, paddingTop: 12 }}>
         <Txt size={14} color={color.inkMuted} accessibilityLiveRegion="polite" style={styles.hint}>
           {!order.length
             ? "Tu resumen está vacío. Añade los widgets que quieras ver."

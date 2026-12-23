@@ -12,7 +12,17 @@
       "bundleIdentifier": "com.alex7pl.finex"
     },
     "android": {
-      "package": "com.alex7pl.finex"
+      "package": "com.alex7pl.finex",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0d1a21",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon.png"
+      }
     },
     "plugins": [
       "expo-router",

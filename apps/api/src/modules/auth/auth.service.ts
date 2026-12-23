@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
+import { createAttempts } from "@/shared/attempts.js";
 import { DatabaseError } from "@/shared/errors.js";
-import { UserAlreadyExists, UserNotFound } from "@finex/shared/auth/auth.errors.js";
+import { TooManyAttempts, UserAlreadyExists, UserNotFound } from "@finex/shared/auth/auth.errors.js";
 import { LoginInput, LoginResponse, RefreshResponse, RegisterInput, RegisterResponse } from "@finex/shared/auth/auth.schema.js";
 import { UnauthorizedError, ValidationError } from "@finex/shared/errors.js";
 import { Effect } from "effect";
@@ -48,16 +49,23 @@ export type AuthResult<T> = {
   refreshToken: string;
 };
 
+// By account and not by address: every sign-in from the web reaches the API from the web server.
+const logins = createAttempts(10, 15 * 60_000);
+const registrations = createAttempts(20, 60 * 60_000);
+
 export function login(
   input: LoginInput,
 ): Effect.Effect<
   AuthResult<LoginResponse>,
-  UserNotFound | DatabaseError,
+  UserNotFound | TooManyAttempts | DatabaseError,
   UserRepository | AuthRepository
 > {
   return Effect.gen(function* () {
     const userRepo = yield* UserRepository;
     const authRepo = yield* AuthRepository;
+
+    const account = String(input.email).trim().toLowerCase();
+    if (!logins.allow(account)) return yield* Effect.fail(new TooManyAttempts());
 
     const user = yield* userRepo
       .findUser(input.email)
@@ -79,6 +87,7 @@ export function login(
       );
     }
 
+    logins.forget(account);
     const tokens = createTokens(user.email, user.id);
 
     yield* authRepo.saveRefreshToken({
@@ -100,7 +109,7 @@ export function register(
   input: RegisterInput,
 ): Effect.Effect<
   AuthResult<RegisterResponse>,
-  ValidationError | UserAlreadyExists | DatabaseError,
+  ValidationError | UserAlreadyExists | TooManyAttempts | DatabaseError,
   UserRepository | AuthRepository
 > {
   return Effect.gen(function* () {
@@ -111,6 +120,7 @@ export function register(
     if (!username || username.length < 2 || username.length > 40) issues.push({ path: ["username"], message: "Invalid username" });
     if (!input.password || input.password.length < 8 || !/[A-Z]/.test(input.password) || !/\d/.test(input.password)) issues.push({ path: ["password"], message: "Weak password" });
     if (issues.length) return yield* Effect.fail(new ValidationError({ message: "Invalid registration", issues }));
+    if (!registrations.allow("all")) return yield* Effect.fail(new TooManyAttempts());
 
     const userRepo = yield* UserRepository;
     const authRepo = yield* AuthRepository;

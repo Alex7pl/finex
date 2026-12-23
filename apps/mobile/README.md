@@ -46,6 +46,29 @@ define `EXPO_PUBLIC_API_URL`.
 Con una cuenta gratuita la firma caduca a los 7 días y hay que repetir el paso 3.
 La carpeta `ios/` se genera sola: los cambios nativos van en `app.json`.
 
+Si Xcode propone *Update to recommended settings*, no lo aceptes: activa *User Script Sandboxing* y deja
+de compilar. Se arregla con `pnpm expo prebuild --platform ios --clean`.
+
+## Compartirla en Android
+
+Expo compila la APK en la nube (perfil `apk` de `eas.json`) y da un enlace para descargarla.
+Los comandos se lanzan desde `apps/mobile`. Solo la primera vez:
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init   # añade el identificador del proyecto a app.json: hay que subirlo
+npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://tu-api.example.com --environment production --visibility plaintext
+```
+
+Para sacar cada versión:
+
+```bash
+npx eas-cli@latest build --platform android --profile apk
+```
+
+La primera vez, deja que Expo cree la clave de firma. Las versiones siguientes tienen que llevar la
+misma: con otra, Android obliga a desinstalar la app antes de actualizarla.
+
 ## Comprobaciones
 
 ```bash

@@ -6,6 +6,7 @@ import {
 import { BudgetNotFound } from "@finex/shared/budgets/budgets.errors.js";
 import { TransactionNotFound } from "@finex/shared/transactions/transactions.errors.js";
 import {
+  TooManyAttempts,
   UserAlreadyExists,
   UserNotFound,
 } from "@finex/shared/auth/auth.errors.js";
@@ -26,6 +27,7 @@ type AppError =
   | ValidationError
   | UserNotFound
   | UserAlreadyExists
+  | TooManyAttempts
   | CategoryNotFound
   | CategoryInUse
   | BudgetNotFound
@@ -40,6 +42,7 @@ const STATUS: Record<AppError["_tag"], number> = {
   ValidationError: 400,
   UserNotFound: 404,
   UserAlreadyExists: 409,
+  TooManyAttempts: 429,
   AccountNotFound: 404,
   AccountInUse: 409,
   TransactionNotFound: 404,

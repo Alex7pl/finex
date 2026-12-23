@@ -24,7 +24,8 @@ export function Field({ label, note, error, secret, large, style, ...props }: Fi
   return (
     <View style={styles.root}>
       <Txt size={13} font="medium" color={color.inkSoft} style={{ marginBottom: 6 }}>{label}</Txt>
-      <View>
+      {/* The halo is not on the input itself: on Android it would lose its padding. */}
+      <View style={focused && styles.halo}>
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={color.placeholder}
@@ -74,8 +75,9 @@ const styles = StyleSheet.create({
     fontVariant: ["lining-nums", "tabular-nums"],
     color: color.ink,
   },
-  large: { height: 60, fontFamily: font.serif, fontSize: 30 },
+  large: { height: 60, paddingVertical: 0, fontFamily: font.serif, fontSize: 30 },
   readOnly: { borderColor: color.cardLine, backgroundColor: color.ivory, color: color.inkSoft },
-  focused: { borderColor: color.petrol, boxShadow: "0 0 0 3px rgba(36,80,90,0.15)" },
+  focused: { borderColor: color.petrol },
+  halo: { boxShadow: "0 0 0 3px rgba(36,80,90,0.15)" },
   eye: { position: "absolute", right: 0, top: 0, width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 });
