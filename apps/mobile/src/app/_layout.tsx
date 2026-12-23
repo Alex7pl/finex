@@ -1,43 +1,68 @@
+import { CormorantGaramond_300Light } from "@expo-google-fonts/cormorant-garamond/300Light";
+import { CormorantGaramond_300Light_Italic } from "@expo-google-fonts/cormorant-garamond/300Light_Italic";
 import { CormorantGaramond_400Regular } from "@expo-google-fonts/cormorant-garamond/400Regular";
+import { CormorantGaramond_400Regular_Italic } from "@expo-google-fonts/cormorant-garamond/400Regular_Italic";
+import { CormorantGaramond_500Medium } from "@expo-google-fonts/cormorant-garamond/500Medium";
 import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
 import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
-import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono/400Regular";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { useSession } from "../session";
-import { color, font } from "../theme";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { queryClient } from "@/data/query";
+import { useSession } from "@/data/session";
+import { closeSheets, SheetHost } from "@/ui/sheets";
+import { color, font } from "@/ui/theme";
+import { ToastHost } from "@/ui/toasts";
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const session = useSession();
+  const signedIn = useSession() !== null;
   const [loaded, error] = useFonts({
-    [font.serif]: CormorantGaramond_400Regular,
     [font.sans]: Geist_400Regular,
+    [font.medium]: Geist_500Medium,
     [font.semibold]: Geist_600SemiBold,
-    [font.mono]: GeistMono_400Regular,
+    [font.serif]: CormorantGaramond_400Regular,
+    [font.serifLight]: CormorantGaramond_300Light,
+    [font.serifMedium]: CormorantGaramond_500Medium,
+    [font.italic]: CormorantGaramond_400Regular_Italic,
+    [font.italicLight]: CormorantGaramond_300Light_Italic,
   });
   const ready = loaded || error !== null;
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
   }, [ready]);
+
+  // However the session starts or ends, nothing of the previous one may stay on screen.
+  useEffect(() => {
+    closeSheets();
+    if (!signedIn) queryClient.clear();
+  }, [signedIn]);
+
   if (!ready) return null;
 
   return (
-    <>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.background } }}>
-        <Stack.Protected guard={session !== null}>
-          <Stack.Screen name="index" />
-        </Stack.Protected>
-        <Stack.Protected guard={session === null}>
-          <Stack.Screen name="sign-in" />
-        </Stack.Protected>
-      </Stack>
-    </>
+    <GestureHandlerRootView>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="dark" />
+        <SheetHost>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas } }}>
+            <Stack.Protected guard={signedIn}>
+              <Stack.Screen name="index" />
+            </Stack.Protected>
+            <Stack.Protected guard={!signedIn}>
+              <Stack.Screen name="welcome" options={{ animation: "fade" }} />
+            </Stack.Protected>
+          </Stack>
+        </SheetHost>
+        <ToastHost />
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }

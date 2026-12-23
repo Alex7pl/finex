@@ -1,3 +1,4 @@
+import { memberSince } from "@finex/shared/users/users.format.js";
 import type { UserProfile } from "@finex/shared/users/users.schema.js";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
@@ -23,11 +24,7 @@ export function ProfileDialog({
   return (
     <DashboardDialog title="Tu perfil" onClose={onClose}>
       <p className="mb-5 text-sm text-ink-muted">
-        Miembro desde{" "}
-        {new Intl.DateTimeFormat("es-ES", {
-          dateStyle: "long",
-          timeZone: "Europe/Madrid",
-        }).format(new Date(user.created_at))}
+        {memberSince(user.created_at)}
       </p>
       <fetcher.Form
         method="post"

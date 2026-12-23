@@ -3,6 +3,16 @@
 App nativa con Expo SDK 58. Habla directamente con `apps/api` usando las
 [rutas móviles](../../docs/auth-api.md) y comparte contratos con `packages/shared`.
 
+## Cómo está hecha
+
+- `src/app`: las rutas (Expo Router). Solo eligen qué pantalla se ve.
+- `src/features`: las pantallas y hojas de cada parte de la app.
+- `src/ui`: las piezas comunes. Las ventanas de la web son aquí hojas: `openSheet(<ProfileSheet />)`.
+- `src/data`: la API, la sesión y las consultas. `useApi` lee y `useCommand` guarda con los mismos
+  comandos que las acciones de la web.
+
+Los cálculos, textos y validaciones no van aquí: están en `packages/shared` y los usan la web y la app.
+
 ## Desarrollo en tu móvil
 
 El móvil y el Mac tienen que estar en la misma wifi.
