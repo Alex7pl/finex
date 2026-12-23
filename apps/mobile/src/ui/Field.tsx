@@ -35,7 +35,7 @@ export function Field({ label, note, error, secret, large, style, ...props }: Fi
           {...props}
           onFocus={(event) => { setFocused(true); props.onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); props.onBlur?.(event); }}
-          style={[styles.input, large && styles.large, secret && { paddingRight: 50 }, focused && styles.focused, style]}
+          style={[styles.input, large && styles.large, secret && { paddingRight: 50 }, props.editable === false && styles.readOnly, focused && styles.focused, style]}
         />
         {secret ? (
           <Tap
@@ -75,6 +75,7 @@ const styles = StyleSheet.create({
     color: color.ink,
   },
   large: { height: 60, fontFamily: font.serif, fontSize: 30 },
+  readOnly: { borderColor: color.cardLine, backgroundColor: color.ivory, color: color.inkSoft },
   focused: { borderColor: color.petrol, boxShadow: "0 0 0 3px rgba(36,80,90,0.15)" },
   eye: { position: "absolute", right: 0, top: 0, width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 });

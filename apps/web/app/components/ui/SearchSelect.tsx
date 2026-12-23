@@ -1,3 +1,4 @@
+import { searchOptions } from "@finex/shared/search.js";
 import {
   CaretDownIcon,
   MagnifyingGlassIcon,
@@ -7,25 +8,6 @@ import {
 import { useId, useRef, useState } from "react";
 
 export type SearchSelectOption = { value: string; label: string };
-
-const fold = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-
-/* Filtra sin distinguir mayúsculas ni acentos. Se puede crear cuando lo escrito
-   no coincide exactamente con ninguna opción. */
-export function searchOptions(
-  options: readonly SearchSelectOption[],
-  query: string,
-) {
-  const needle = fold(query);
-  return {
-    matches: needle
-      ? options.filter((option) => fold(option.label).includes(needle))
-      : [...options],
-    canCreate:
-      needle !== "" && !options.some((option) => fold(option.label) === needle),
-  };
-}
 
 const optionClass =
   "flex min-h-10 w-full items-center gap-2 px-3 text-left hover:bg-parchment aria-pressed:bg-parchment aria-pressed:font-medium";

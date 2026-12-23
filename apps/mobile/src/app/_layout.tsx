@@ -6,6 +6,7 @@ import { CormorantGaramond_500Medium } from "@expo-google-fonts/cormorant-garamo
 import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
 import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
 import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { defaultFilters } from "@finex/shared/movements/movements.filters.js";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
@@ -15,6 +16,7 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/data/query";
 import { useSession } from "@/data/session";
+import { movementFilters } from "@/features/movements/filters";
 import { closeSheets, SheetHost } from "@/ui/sheets";
 import { color, font } from "@/ui/theme";
 import { ToastHost } from "@/ui/toasts";
@@ -42,7 +44,9 @@ export default function RootLayout() {
   // However the session starts or ends, nothing of the previous one may stay on screen.
   useEffect(() => {
     closeSheets();
-    if (!signedIn) queryClient.clear();
+    if (signedIn) return;
+    queryClient.clear();
+    movementFilters.set(defaultFilters);
   }, [signedIn]);
 
   if (!ready) return null;
@@ -54,7 +58,7 @@ export default function RootLayout() {
         <SheetHost>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas } }}>
             <Stack.Protected guard={signedIn}>
-              <Stack.Screen name="index" />
+              <Stack.Screen name="(tabs)" />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="welcome" options={{ animation: "fade" }} />
