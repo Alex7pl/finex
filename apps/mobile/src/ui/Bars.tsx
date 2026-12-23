@@ -1,0 +1,66 @@
+import { StyleSheet, View } from "react-native";
+import { DashedLine } from "./DashedLine";
+import { color } from "./theme";
+import { Txt } from "./Txt";
+
+interface Bar {
+  label: string;
+  amount: number;
+  /** The amount as it is written over the bar. */
+  text: string;
+  color: string;
+  /** Only its outline: money that has not moved yet. */
+  outlined?: boolean;
+}
+
+interface BarsProps {
+  /** All of it in words, for screen readers. */
+  label: string;
+  items: readonly Bar[];
+  /** Height of the tallest one. */
+  height: number;
+  /** Amount to compare them with. */
+  expected?: number;
+}
+
+/** Space over each bar for its amount. */
+const head = 18;
+/** Space under them for their labels. */
+const foot = 18;
+
+export function Bars({ label, items, height, expected }: BarsProps) {
+  const tallest = Math.max(1, expected ?? 0, ...items.map((item) => item.amount));
+  const size = (amount: number) => Math.round((Math.max(0, amount) / tallest) * height);
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.root, { gap: items.length > 8 ? 4 : 8 }]}>
+      {items.map((item, index) => (
+        <View key={index} style={{ flex: 1 }}>
+          <View style={[styles.column, { height: height + head }]}>
+            <Txt size={10} color={color.inkSoft} numberOfLines={1} maxFontSizeMultiplier={1.1} style={styles.amount}>{item.text}</Txt>
+            <View
+              style={[
+                styles.bar,
+                { height: size(item.amount) },
+                item.outlined ? { borderWidth: 1, borderStyle: "dashed", borderColor: item.color } : { backgroundColor: item.color },
+              ]}
+            />
+          </View>
+          <Txt size={11} color={color.inkMuted} numberOfLines={1} maxFontSizeMultiplier={1.1} style={styles.label}>{item.label}</Txt>
+        </View>
+      ))}
+      {expected ? (
+        <View style={[styles.expected, { bottom: foot + size(expected) }]}><DashedLine color={color.goldInk} /></View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flexDirection: "row" },
+  column: { justifyContent: "flex-end", borderBottomWidth: 1, borderBottomColor: color.stoneStrong },
+  bar: { width: "100%", maxWidth: 72, alignSelf: "center" },
+  // Amounts can be wider than their bar.
+  amount: { marginHorizontal: -8, marginBottom: 3, textAlign: "center" },
+  label: { height: foot, lineHeight: foot + 2, textAlign: "center" },
+  expected: { position: "absolute", left: 0, right: 0 },
+});

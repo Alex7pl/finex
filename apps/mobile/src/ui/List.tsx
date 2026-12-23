@@ -31,7 +31,7 @@ export const Door = ({ label, onPress }: { label: string; onPress: () => void })
   </Tap>
 );
 
-interface RowProps {
+export interface RowProps {
   title: string;
   /** Before the text: a date, an arch, an orb… */
   mark?: ReactNode;

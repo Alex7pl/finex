@@ -6,7 +6,6 @@ import { api } from "@/data/api";
 import { useCommand } from "@/data/query";
 import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
-import { FormError } from "@/ui/Notice";
 import { Sheet, useSheet } from "@/ui/sheets";
 
 export function ProfileSheet({ user }: { user: UserProfile }) {
@@ -18,6 +17,7 @@ export function ProfileSheet({ user }: { user: UserProfile }) {
     <Sheet
       title="Tu perfil"
       eyebrow={memberSince(user.created_at)}
+      error={save.error}
       footer={<Button grow label={save.pending ? "Guardando…" : "Guardar perfil"} busy={save.pending} onPress={() => save.run(values)} />}
     >
       <Field
@@ -47,7 +47,6 @@ export function ProfileSheet({ user }: { user: UserProfile }) {
         autoCapitalize="none"
         note="Necesaria solo si cambias el correo de acceso."
       />
-      <FormError>{save.error}</FormError>
       <Button kind="quiet" icon="SignOut" label="Cerrar sesión" onPress={() => void api.logout()} style={{ marginTop: 22 }} />
     </Sheet>
   );

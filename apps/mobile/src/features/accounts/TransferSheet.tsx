@@ -11,7 +11,6 @@ import { Button } from "@/ui/Button";
 import { Chip, Chips } from "@/ui/Chip";
 import { Field } from "@/ui/Field";
 import { Outcome } from "@/ui/Figures";
-import { FormError } from "@/ui/Notice";
 import { PickRow } from "@/ui/PickRow";
 import { openSheet, Sheet, useSheet } from "@/ui/sheets";
 import { AccountPicker } from "./AccountPicker";
@@ -41,6 +40,7 @@ export function TransferSheet({ fromId }: { fromId: string }) {
   return (
     <Sheet
       title="Transferir entre cuentas"
+      error={preview.error ?? transfer.error}
       footer={
         <Button
           grow
@@ -77,7 +77,6 @@ export function TransferSheet({ fromId }: { fromId: string }) {
         placeholder="Por ejemplo, ahorro de noviembre"
       />
       <Outcome cells={preview.outcome} />
-      <FormError>{preview.error ?? transfer.error}</FormError>
     </Sheet>
   );
 }

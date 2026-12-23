@@ -36,7 +36,6 @@ import { Field } from "@/ui/Field";
 import { Outcome } from "@/ui/Figures";
 import { SectionTitle } from "@/ui/List";
 import { Loading } from "@/ui/Loading";
-import { FormError } from "@/ui/Notice";
 import { PickRow, Toggle } from "@/ui/PickRow";
 import { Segmented } from "@/ui/Segmented";
 import { openSheet, Sheet, useSheet } from "@/ui/sheets";
@@ -166,6 +165,7 @@ function MovementForm({ accounts, budgets, initial, movement, debt }: MovementFo
   return (
     <Sheet
       title={movement ? `Editar ${kindLabel(movement.kind).toLowerCase()}` : newTitle}
+      error={save.error}
       footer={
         <Button
           grow
@@ -225,7 +225,6 @@ function MovementForm({ accounts, budgets, initial, movement, debt }: MovementFo
         {problem ?? (many ? "Las líneas suman el total." : "Todo el importe va en una línea.")}
       </Txt>
       {movement ? <Outcome cells={draftOutcome(draft, accounts, movement, debt)} /> : null}
-      <FormError>{save.error}</FormError>
     </Sheet>
   );
 }

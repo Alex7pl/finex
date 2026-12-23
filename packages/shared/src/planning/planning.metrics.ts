@@ -130,6 +130,7 @@ export function planningCard(budget: BudgetDto, today: string): PlanningCard {
 }
 
 export function planningSummary(items: readonly BudgetDto[]) {
+  if (!items.length) return { segments: [], total: eur(0), stats: [] };
   const sum = (pick: (budget: BudgetDto) => string) =>
     items.reduce((total, budget) => total + toCents(pick(budget)), 0);
   const current = sum((budget) => budget.current);

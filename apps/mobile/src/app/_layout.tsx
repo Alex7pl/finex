@@ -17,6 +17,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/data/query";
 import { useSession } from "@/data/session";
 import { movementFilters } from "@/features/movements/filters";
+import { firstPlanView, planView } from "@/features/plan/plan";
 import { closeSheets, SheetHost } from "@/ui/sheets";
 import { color, font } from "@/ui/theme";
 import { ToastHost } from "@/ui/toasts";
@@ -47,6 +48,7 @@ export default function RootLayout() {
     if (signedIn) return;
     queryClient.clear();
     movementFilters.set(defaultFilters);
+    planView.set(firstPlanView);
   }, [signedIn]);
 
   if (!ready) return null;
@@ -59,6 +61,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.canvas } }}>
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="plan/[section]/[id]" />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="welcome" options={{ animation: "fade" }} />

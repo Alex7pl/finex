@@ -57,6 +57,8 @@ export function debtChart(curve: SourceCurve) {
     nowX: sx(curve.nowX),
     limitX: curve.limitX === null ? null : sx(curve.limitX),
     now: solid.at(-1)!,
+    /** Height of the whole debt, where it starts from. */
+    totalY: solid[0]!.y,
   };
 }
 

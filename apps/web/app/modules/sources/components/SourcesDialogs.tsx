@@ -3,7 +3,7 @@ import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import type { CategoryDto } from "@finex/shared/categories/categories.schema.js";
 import type { SourceDto, SourceKind } from "@finex/shared/ledger/ledger.schema.js";
 import { cents } from "@finex/shared/money.js";
-import { interestModes, paymentModes, sourcesCopy } from "@finex/shared/sources/sources.copy.js";
+import { deleteWarning, interestModes, paymentModes, sourcesCopy } from "@finex/shared/sources/sources.copy.js";
 import { interestHelp, parseSourceForm, sourceFields } from "@finex/shared/sources/sources.form.js";
 import {
   accrueHint,
@@ -360,10 +360,7 @@ export function DeleteSourceDialog({
         <input type="hidden" name="source_id" value={item.id} />
         <input type="hidden" name="source_name" value={item.name} />
         <p className="text-sm leading-relaxed text-ink-soft">
-          «{item.name}» dejará de aparecer aquí y en tu resumen. Sus{" "}
-          {item.transaction_count} movimientos se conservan en Movimientos, solo pierden el
-          vínculo.
-          {canPause ? " Si lo que quieres es que deje de contar por un tiempo, basta con pausarlo." : ""}
+          {deleteWarning(item, canPause)}
         </p>
         {canPause ? (
           <button

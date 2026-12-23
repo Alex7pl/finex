@@ -1,21 +1,22 @@
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { TabList, Tabs, TabSlot, TabTrigger } from "expo-router/ui";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccounts } from "@/data/queries";
+import { missingAccount } from "@/features/accounts/missingAccount";
 import { NewMovementSheet } from "@/features/movements/MovementSheet";
 import { Icon, type IconName } from "@/ui/Icon";
 import { openSheet } from "@/ui/sheets";
 import { Tap, type TapProps } from "@/ui/Tap";
 import { cinema, color } from "@/ui/theme";
-import { toast } from "@/ui/toasts";
 import { Txt } from "@/ui/Txt";
 
 const tabs = [
   { name: "index", href: "/", label: "Resumen", icon: "SquaresFour" },
   { name: "movements", href: "/movements", label: "Movimientos", icon: "Receipt" },
   { name: "accounts", href: "/accounts", label: "Cuentas", icon: "Wallet" },
+  { name: "plan", href: "/plan", label: "Plan", icon: "Target" },
 ] as const;
 /** Tabs before the arch of "new movement", which takes a place of its own. */
 const before = 2;
@@ -67,15 +68,13 @@ function TabButton({ label, icon, isFocused, onPress }: { label: string; icon: I
 
 function NewMovementButton() {
   const { data: accounts } = useAccounts();
-  function press() {
-    if (accounts?.length === 0) {
-      toast("Crea antes una cuenta.", "warning");
-      router.navigate("/accounts");
-    } else openSheet(<NewMovementSheet />);
-  }
   return (
     <View style={styles.tab}>
-      <Tap onPress={press} accessibilityLabel="Nuevo movimiento" style={styles.plus}>
+      <Tap
+        onPress={() => { if (!missingAccount(accounts)) openSheet(<NewMovementSheet />); }}
+        accessibilityLabel="Nuevo movimiento"
+        style={styles.plus}
+      >
         <Icon name="Plus" size={26} color={color.primary} />
       </Tap>
     </View>

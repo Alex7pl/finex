@@ -4,8 +4,9 @@ import { cents, formatMoney } from "@finex/shared/money.js";
 import { useCommand } from "@/data/query";
 import { Arch } from "@/ui/Arch";
 import { Button } from "@/ui/Button";
+import { DeleteActions } from "@/ui/DeleteActions";
 import { Row } from "@/ui/List";
-import { FormError, Note } from "@/ui/Notice";
+import { Note } from "@/ui/Notice";
 import { Sheet, useSheet } from "@/ui/sheets";
 import { color } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
@@ -18,20 +19,16 @@ export function DeleteAccountSheet({ account }: { account: UpdatedAccount }) {
   return (
     <Sheet
       title={`¿Eliminar ${account.name}?`}
+      error={remove.error}
       footer={
         hasMoney ? (
           <Button grow kind="secondary" label="Entendido" onPress={close} />
         ) : (
-          <>
-            <Button grow kind="secondary" label="Cancelar" onPress={close} />
-            <Button
-              grow
-              kind="danger"
-              label={remove.pending ? "Eliminando…" : "Eliminar cuenta"}
-              busy={remove.pending}
-              onPress={() => remove.run({ account_id: account.id, account_name: account.name })}
-            />
-          </>
+          <DeleteActions
+            label="Eliminar cuenta"
+            pending={remove.pending}
+            onDelete={() => remove.run({ account_id: account.id, account_name: account.name })}
+          />
         )
       }
     >
@@ -45,7 +42,6 @@ export function DeleteAccountSheet({ account }: { account: UpdatedAccount }) {
           La cuenta dejará de aparecer en FineX. No se puede deshacer. Si tiene movimientos u otros elementos asociados, no se eliminará.
         </Txt>
       )}
-      <FormError>{remove.error}</FormError>
     </Sheet>
   );
 }

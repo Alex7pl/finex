@@ -15,7 +15,6 @@ import { failure } from "@/data/query";
 import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
 import { Icon } from "@/ui/Icon";
-import { FormError } from "@/ui/Notice";
 import { Sheet } from "@/ui/sheets";
 import { Tap } from "@/ui/Tap";
 import { color, target } from "@/ui/theme";
@@ -59,6 +58,7 @@ export function AuthSheet({ mode: initialMode }: { mode: "login" | "register" })
   return (
     <Sheet
       title={joining ? "Crea tu cuenta" : "Inicia sesión"}
+      error={formError}
       footer={
         <View style={{ flex: 1 }}>
           <Button
@@ -78,7 +78,6 @@ export function AuthSheet({ mode: initialMode }: { mode: "login" | "register" })
         </View>
       }
     >
-      <FormError>{formError}</FormError>
       {joining ? (
         <Field
           label="Nombre"

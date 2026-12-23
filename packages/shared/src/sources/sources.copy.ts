@@ -1,4 +1,4 @@
-import type { SourceKind } from "../ledger/ledger.schema.js";
+import type { SourceDto, SourceKind } from "../ledger/ledger.schema.js";
 
 /* Las dos páginas son la misma; solo cambian estas palabras. */
 export const sourcesCopy = {
@@ -92,3 +92,17 @@ export const interestModes = [
   { value: "amount", label: "Importe conocido" },
   { value: "none", label: "Sin intereses" },
 ] as const;
+
+/** Lo que se avisa antes de eliminar; `canPause` si está activo y sin saldar. */
+export function deleteWarning({ name, transaction_count: count }: SourceDto, canPause: boolean) {
+  const movements =
+    count === 0
+      ? ""
+      : count === 1
+        ? " Su movimiento se conserva en Movimientos, solo pierde el vínculo."
+        : ` Sus ${count} movimientos se conservan en Movimientos, solo pierden el vínculo.`;
+  const pause = canPause
+    ? " Si lo que quieres es que deje de contar por un tiempo, basta con pausarlo."
+    : "";
+  return `«${name}» dejará de aparecer aquí y en tu resumen.${movements}${pause}`;
+}
