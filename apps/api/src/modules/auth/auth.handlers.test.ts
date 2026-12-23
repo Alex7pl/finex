@@ -44,7 +44,8 @@ function repository(overrides: Partial<AuthRepositoryService> = {}): AuthReposit
 }
 
 async function requestAuth(input: {
-  path: "/auth/login" | "/auth/register" | "/auth/refresh";
+  path: `/auth/${"login" | "register" | "refresh"}` | `/auth/mobile/${"login" | "refresh" | "logout"}`;
+  body?: unknown;
   repository?: AuthRepositoryService;
   cookie?: string;
   origin?: string;
@@ -78,7 +79,9 @@ async function requestAuth(input: {
       server.once("error", reject);
     });
     const { port } = server.address() as AddressInfo;
-    const body = input.path.endsWith("login")
+    const body = "body" in input
+      ? JSON.stringify(input.body)
+      : input.path.endsWith("login")
       ? JSON.stringify({ email: user.email, password: user.password })
       : input.path.endsWith("register")
         ? JSON.stringify({ username: user.username, email: user.email, password: "StrongPass2026" })
@@ -288,4 +291,75 @@ test("login preserves centralized database failures", async () => {
   assert.deepEqual(response.body, {
     error: { code: "DatabaseError", requestId: "request-123" },
   });
+});
+
+test("mobile login returns both tokens in the body, without origin and without cookies", async () => {
+  const response = await requestAuth({ path: "/auth/mobile/login" });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(response.body as object).sort(), ["accessToken", "refreshToken"]);
+  assert.deepEqual(response.cookies, []);
+
+  const wrong = await requestAuth({
+    path: "/auth/mobile/login",
+    body: { email: user.email, password: "wrong" },
+  });
+  assert.equal(wrong.status, 404);
+});
+
+test("mobile endpoints reject malformed bodies", async () => {
+  for (const path of ["/auth/mobile/login", "/auth/mobile/refresh", "/auth/mobile/logout"] as const) {
+    for (const body of [{}, { email: {}, password: 1, refreshToken: null }]) {
+      const response = await requestAuth({ path, body });
+      assert.equal(response.status, 400, path);
+    }
+  }
+});
+
+test("mobile refresh rotates the token from the body and ignores the cookie", async () => {
+  const familyId = "846dd67f-277a-4373-bf11-26fbf8bbdcf4";
+  const token = createRefreshToken({ user_id: user.id, family_id: familyId });
+  let revoked = 0;
+  const stored = (revokedAt: Date | null) => repository({
+    findRefreshToken: (tokenHash) => Effect.succeed(tokenHash === hashRefreshToken(token)
+      ? { userId: user.id, familyId, tokenHash, expiresAt: new Date(Date.now() + 60_000), revokedAt }
+      : null),
+    rotateRefreshToken: () => Effect.succeed("rotated"),
+    revokeFamily: () => Effect.sync(() => void (revoked += 1)),
+  });
+  const path = "/auth/mobile/refresh" as const;
+
+  const rotated = await requestAuth({ path, body: { refreshToken: token }, repository: stored(null) });
+  assert.equal(rotated.status, 200);
+  assert.notEqual((rotated.body as { refreshToken: string }).refreshToken, token);
+  assert.deepEqual(rotated.cookies, []);
+
+  const reused = await requestAuth({ path, body: { refreshToken: token }, repository: stored(new Date()) });
+  assert.equal(reused.status, 401);
+  assert.equal(revoked, 1);
+
+  const cookieOnly = await requestAuth({
+    path, body: {}, cookie: `refreshToken=${token}`, repository: stored(null),
+  });
+  assert.equal(cookieOnly.status, 400);
+});
+
+test("mobile logout revokes the session and accepts a token that is already gone", async () => {
+  const familyId = "846dd67f-277a-4373-bf11-26fbf8bbdcf4";
+  const token = createRefreshToken({ user_id: user.id, family_id: familyId });
+  const revoked: string[] = [];
+  const known = repository({
+    findRefreshToken: (tokenHash) => Effect.succeed({
+      userId: user.id, familyId, tokenHash, expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+    }),
+    revokeFamily: (id) => Effect.sync(() => void revoked.push(id)),
+  });
+
+  for (const repo of [known, repository()]) {
+    const response = await requestAuth({
+      path: "/auth/mobile/logout", body: { refreshToken: token }, repository: repo,
+    });
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(revoked, [familyId]);
 });

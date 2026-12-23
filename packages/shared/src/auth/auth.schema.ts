@@ -22,6 +22,15 @@ export class RegisterResponse extends Schema.Class<RegisterResponse>("RegisterRe
   username: Schema.String,
 }) {}
 
+/** Session for clients without a cookie jar: they store both tokens and send them explicitly. */
+export const MobileSession = Schema.Struct({
+  accessToken: Schema.String,
+  refreshToken: Schema.String,
+});
+export type MobileSession = typeof MobileSession.Type;
+
+export const MobileRefreshInput = Schema.Struct({ refreshToken: Schema.String });
+
 export class RefreshResponse extends Schema.Class<RefreshResponse>("RefreshResponse")({
   success: Schema.Literal(true),
 }) {}

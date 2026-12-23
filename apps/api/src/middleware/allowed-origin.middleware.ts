@@ -36,6 +36,12 @@ function requestOrigin(origin: string | undefined, referer: string | undefined):
 }
 
 export const requireAllowedOrigin: RequestHandler = (req, res, next) => {
+  // Browsers never attach a bearer token on their own, so there is no cross-site request to stop.
+  if (req.headers.authorization !== undefined && res.locals.user) {
+    next();
+    return;
+  }
+
   const origin = requestOrigin(req.get("origin"), req.get("referer"));
   if (origin === allowedOrigin) {
     next();

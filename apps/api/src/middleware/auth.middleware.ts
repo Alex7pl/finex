@@ -21,8 +21,13 @@ function getCookie(cookieHeader: string, name: string): string | null {
 }
 
 export const authMiddleware: RequestHandler = async (req, res, next) => {
-  const cookieHeader = req.headers.cookie ?? "";
-  const token = getCookie(cookieHeader, "accessToken");
+  const { authorization } = req.headers;
+  // One credential per request: a bearer client must never fall back to the browser's cookies.
+  if (authorization !== undefined) delete req.headers.cookie;
+
+  const token = authorization !== undefined
+    ? authorization.match(/^Bearer (\S+)$/i)?.[1]
+    : getCookie(req.headers.cookie ?? "", "accessToken");
 
   const payload: AccessTokenPayload | null = token
     ? verifyAccessToken(token)

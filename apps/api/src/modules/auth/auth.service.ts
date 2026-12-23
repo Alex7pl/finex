@@ -132,6 +132,17 @@ export function register(
   });
 }
 
+/** Closes the session the token belongs to. An unknown token has no session left to close. */
+export function logout(
+  rawRefreshToken: string,
+): Effect.Effect<void, DatabaseError, AuthRepository> {
+  return Effect.gen(function* () {
+    const authRepo = yield* AuthRepository;
+    const stored = yield* authRepo.findRefreshToken(hashRefreshToken(rawRefreshToken));
+    if (stored) yield* authRepo.revokeFamily(stored.familyId);
+  });
+}
+
 export function refresh(
   rawRefreshToken: string,
 ): Effect.Effect<

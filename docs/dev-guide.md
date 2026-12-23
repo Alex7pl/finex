@@ -440,11 +440,11 @@ export default [
 ## Flujo completo de una petición
 
 ```
-Browser → POST /transactions (cookie httpOnly)
+Browser → POST /transactions (cookie httpOnly; la app móvil, Authorization: Bearer)
   │
   ▼
 authMiddleware
-  ├── verifica JWT del cookie
+  ├── verifica el JWT del Bearer o, si no hay, de la cookie
   ├── res.locals.requestId = crypto.randomUUID()
   └── res.locals.user = { id, email } | null → next()
   │
