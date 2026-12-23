@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { Orb, PaintTexture } from "@/components/art/Paint.js";
+import { initials } from "@finex/shared/users/users.format.js";
 import type { UserProfile } from "@finex/shared/users/users.schema.js";
 
 export type NavigationSection =
@@ -55,14 +56,6 @@ function ProfileButton({
   onOpenProfile: () => void;
   compact?: boolean;
 }) {
-  const initials = user.username
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join("")
-    .toLocaleUpperCase("es-ES");
-
   return (
     <button
       type="button"
@@ -74,7 +67,7 @@ function ProfileButton({
         aria-hidden="true"
         className={`grid shrink-0 place-items-center rounded-[999px_999px_0_0] bg-ivory/10 font-serif text-ivory ${compact ? "size-5 text-xs" : "size-9 text-base"}`}
       >
-        {initials}
+        {initials(user.username)}
       </span>
       {compact ? (
         <span>Perfil</span>

@@ -75,7 +75,7 @@ test("login stores the session and logout forgets it even without network", asyn
     if (path === "/auth/mobile/logout") throw new TypeError("offline");
     return undefined;
   });
-  await api.login(" User@Test.dev ", "secret");
+  await api.login({ email: " User@Test.dev ", password: "secret" });
   assert.deepEqual(stored(), session(2));
   await api.logout();
   assert.equal(stored(), null);

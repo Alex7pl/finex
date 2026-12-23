@@ -107,10 +107,17 @@ export function createApi({
       }
     },
 
-    async login(email: string, password: string): Promise<void> {
+    async login({ email, password }: { email: string; password: string }): Promise<void> {
       store.set(await send("/auth/mobile/login", MobileSession, {
         method: "POST",
         body: { email: email.trim().toLowerCase(), password },
+      }));
+    },
+
+    async register({ username, email, password }: { username: string; email: string; password: string }): Promise<void> {
+      store.set(await send("/auth/mobile/register", MobileSession, {
+        method: "POST",
+        body: { username: username.trim(), email: email.trim().toLowerCase(), password },
       }));
     },
 
