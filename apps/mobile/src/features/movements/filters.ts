@@ -1,8 +1,7 @@
 import { parseAmountInput } from "@finex/shared/accounts/accounts.form.js";
 import { defaultFilters, type MovementFilters } from "@finex/shared/movements/movements.filters.js";
-import { router } from "expo-router";
+import { openTab } from "@/features/navigation/openTab";
 import { createStore } from "@/store";
-import { closeSheets } from "@/ui/sheets";
 
 /** What the Movements tab is showing. `min` and `max` are kept as they are typed. */
 export const movementFilters = createStore<MovementFilters>(defaultFilters);
@@ -32,6 +31,5 @@ export const filterCount = (filters: MovementFilters) =>
 export function openMovements(filters: Partial<MovementFilters>) {
   movementFilters.set({ ...defaultFilters, ...filters });
   listView.set(listView.get() + 1);
-  closeSheets();
-  router.navigate("/movements");
+  openTab("/movements");
 }

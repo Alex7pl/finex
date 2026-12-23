@@ -66,7 +66,7 @@ test("summary totals every item and filters split them in two", () => {
   const caps = planningSummary([groceries, leisure]);
   assert.equal(caps.total, "105,28 €");
   assert.deepEqual(caps.stats.map((item) => item.value), ["540 €", "456,11 €", "1 de 2"]);
-  assert.equal(planningSummary([]).total, "0,00 €");
+  assert.deepEqual(planningSummary([]), { segments: [], total: "0,00 €", stats: [] });
 
   assert.deepEqual([emergency, laptop, groceries, leisure].map(isFlagged), [false, true, false, true]);
   assert.deepEqual([emergency, laptop].filter(matchesStatus("b")), [laptop]);

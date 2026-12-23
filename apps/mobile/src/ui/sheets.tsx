@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { createStore } from "@/store";
 import { Icon } from "./Icon";
+import { FormError } from "./Notice";
 import { Tap } from "./Tap";
 import { cinema, color, fluid, gutter, target } from "./theme";
 import { Txt } from "./Txt";
@@ -173,13 +174,15 @@ function useKeyboard(onShown: () => void) {
 interface SheetProps {
   title: string;
   eyebrow?: string;
+  /** Why the last action failed. Stays in sight, next to the button that was pressed. */
+  error?: string | null;
   /** Actions that stay in sight while the content scrolls. */
   footer?: ReactNode;
   children?: ReactNode;
 }
 
 /** What goes inside an open sheet: title, content that scrolls and actions. */
-export function Sheet({ title, eyebrow, footer, children }: SheetProps) {
+export function Sheet({ title, eyebrow, error, footer, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   const { close, drag } = useSheet();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -215,6 +218,7 @@ export function Sheet({ title, eyebrow, footer, children }: SheetProps) {
       >
         <View ref={content} collapsable={false}>{children}</View>
       </ScrollView>
+      <FormError>{error}</FormError>
       {footer ? <View style={[styles.footer, { paddingBottom: bottom }]}>{footer}</View> : null}
     </>
   );

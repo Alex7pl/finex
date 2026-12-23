@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import { color } from "./theme";
+import { color, gutter } from "./theme";
 import { Txt } from "./Txt";
 
 /** Something worth knowing before going on. */
@@ -33,7 +33,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.parchment,
   },
   error: {
-    marginTop: 16,
+    marginHorizontal: gutter,
+    marginBottom: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,

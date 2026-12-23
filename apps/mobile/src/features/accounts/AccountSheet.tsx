@@ -5,7 +5,6 @@ import { useCommand } from "@/data/query";
 import { Button } from "@/ui/Button";
 import { ColorPicker, firstColor } from "@/ui/ColorPicker";
 import { Field } from "@/ui/Field";
-import { FormError } from "@/ui/Notice";
 import { Sheet, useSheet } from "@/ui/sheets";
 import { color } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
@@ -20,6 +19,7 @@ export function AccountSheet({ account }: { account?: UpdatedAccount }) {
   return (
     <Sheet
       title={account ? "Editar cuenta" : "Nueva cuenta"}
+      error={save.error}
       footer={
         <Button
           grow
@@ -36,7 +36,6 @@ export function AccountSheet({ account }: { account?: UpdatedAccount }) {
           El saldo no se edita aquí: sale de tus movimientos.
         </Txt>
       ) : null}
-      <FormError>{save.error}</FormError>
     </Sheet>
   );
 }

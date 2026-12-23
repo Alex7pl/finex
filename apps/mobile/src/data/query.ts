@@ -7,18 +7,20 @@ import { toast } from "@/ui/toasts";
 import { api } from "./api";
 import { ApiError } from "./api-client";
 
+/** The API understood the request and turned it down: asking again would not change its answer. */
+const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500;
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      // An answer of the API is final; only the network and the server get another chance.
-      retry: (failures, error) => failures < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+      retry: (failures, error) => failures < 2 && !refused(error),
     },
   },
   queryCache: new QueryCache({
     // With nothing to show, the screen itself says it and offers to retry.
-    onError: (_, query) => {
-      if (query.state.data !== undefined) toast("Sin conexión: ves los últimos datos que cargamos.", "warning");
+    onError: (error, query) => {
+      if (query.state.data !== undefined && !refused(error)) toast("Sin conexión: ves los últimos datos que cargamos.", "warning");
     },
   }),
 });
@@ -32,8 +34,8 @@ export const useApi = <A, I>(path: string, schema: Schema.Schema<A, I>, options:
 type Done = Extract<CommandResult, { ok: true }>;
 
 /**
- * Runs one of the forms' commands, shared with the web. When it goes well it says so, refreshes
- * everything on screen and calls `onDone`; otherwise `error` is what the form has to show.
+ * Runs one of the forms' commands, shared with the web. When it goes well it says so and
+ * calls `onDone`; otherwise `error` is what the form has to show. Either way the screen is refreshed.
  */
 export function useCommand(command: Command, onDone?: (result: Done) => void) {
   const { mutate, isPending, data, error } = useMutation({
@@ -41,9 +43,10 @@ export function useCommand(command: Command, onDone?: (result: Done) => void) {
     onSuccess: (result) => {
       if (!result.ok) return;
       toast(result.message);
-      void queryClient.invalidateQueries();
       onDone?.(result);
     },
+    // Also when it fails: it may have saved a part before.
+    onSettled: () => void queryClient.invalidateQueries(),
   });
   return { run: mutate, pending: isPending, error: error ? failure(error) : data && !data.ok ? data.message : null };
 }

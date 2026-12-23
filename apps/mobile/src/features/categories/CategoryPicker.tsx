@@ -8,7 +8,6 @@ import { useCommand } from "@/data/query";
 import { Arch } from "@/ui/Arch";
 import { Icon } from "@/ui/Icon";
 import { OptionRow } from "@/ui/List";
-import { FormError } from "@/ui/Notice";
 import { SearchField } from "@/ui/SearchField";
 import { openSheet, Sheet, useSheet } from "@/ui/sheets";
 import { color } from "@/ui/theme";
@@ -37,7 +36,7 @@ export function CategoryPicker({ title, kind, value, none, onPick }: CategoryPic
     query,
   );
   return (
-    <Sheet title={title}>
+    <Sheet title={title} error={create.error}>
       <SearchField
         label={`Buscar en ${title}`}
         placeholder={kind ? "Busca o escribe una nueva" : "Buscar"}
@@ -65,7 +64,6 @@ export function CategoryPicker({ title, kind, value, none, onPick }: CategoryPic
       ) : matches.length ? null : (
         <Txt size={13} color={color.inkMuted} style={{ marginTop: 12 }}>Sin coincidencias</Txt>
       )}
-      <FormError>{create.error}</FormError>
     </Sheet>
   );
 }

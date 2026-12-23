@@ -56,7 +56,10 @@ export function SourcesCurve({ curve }: { curve: SourceCurve }) {
           ) : null}
           <path d={chart.line} fill="none" stroke="#24505a" strokeWidth={2} strokeLinejoin="round" style={stroke} />
         </svg>
-        <span className="absolute left-0 top-[10.7%] -translate-y-[120%] text-[11px] tabular-nums text-ink-muted">
+        <span
+          className="absolute left-0 -translate-y-[120%] text-[11px] tabular-nums text-ink-muted"
+          style={{ top: `${chart.totalY}%` }}
+        >
           {curve.totalLabel}
         </span>
         <div
