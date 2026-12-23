@@ -16,11 +16,14 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/data/query";
 import { useSession } from "@/data/session";
+import { dashboardView, firstDashboardView } from "@/features/dashboard/useDashboard";
 import { movementFilters } from "@/features/movements/filters";
 import { firstPlanView, planView } from "@/features/plan/plan";
 import { closeSheets, SheetHost } from "@/ui/sheets";
 import { color, font } from "@/ui/theme";
 import { ToastHost } from "@/ui/toasts";
+
+export { Crash as ErrorBoundary } from "@/ui/Crash";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -49,6 +52,7 @@ export default function RootLayout() {
     queryClient.clear();
     movementFilters.set(defaultFilters);
     planView.set(firstPlanView);
+    dashboardView.set(firstDashboardView);
   }, [signedIn]);
 
   if (!ready) return null;
@@ -62,6 +66,8 @@ export default function RootLayout() {
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="plan/[section]/[id]" />
+              {/* Its tiles are dragged from the edge that would go back. */}
+              <Stack.Screen name="arrange" options={{ animation: "fade", gestureEnabled: false }} />
             </Stack.Protected>
             <Stack.Protected guard={!signedIn}>
               <Stack.Screen name="welcome" options={{ animation: "fade" }} />

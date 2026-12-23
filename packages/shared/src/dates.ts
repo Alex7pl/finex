@@ -21,12 +21,22 @@ export function madridDay(date: Date) {
 /** Month in Madrid, `YYYY-MM`. */
 export const madridMonth = (date: Date) => madridDay(date).slice(0, 7);
 
+/* Clocks change at 01:00 UTC: at 00:00 UTC the hour Madrid shows is still the offset of its midnight. */
+const midnight = (year: number, month: number, day: number) => {
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return new Date(utc.getTime() - Number(madridParts(utc).hour) * 3_600_000);
+};
+const numbers = (value: string) => value.split("-").map(Number) as [number, number, number];
+
 /** The instant a month starts in Madrid, `offset` months away. */
 export function monthStart(month: string, offset = 0) {
-  const [year, number] = month.split("-").map(Number) as [number, number];
-  const local = new Date(Date.UTC(year, number - 1 + offset, 1));
-  // Clocks never change on the 1st: the hour Madrid shows at 00:00 UTC is its offset.
-  return new Date(local.getTime() - Number(madridParts(local).hour) * 3_600_000);
+  const [year, number] = numbers(month);
+  return midnight(year, number + offset, 1);
+}
+/** The instant the day of `date` ends in Madrid. */
+export function dayEnd(date: Date) {
+  const [year, month, day] = numbers(madridDay(date));
+  return midnight(year, month, day + 1);
 }
 
 const longMonthYear = new Intl.DateTimeFormat("es-ES", {

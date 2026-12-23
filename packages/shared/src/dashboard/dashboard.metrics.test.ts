@@ -20,7 +20,7 @@ test("chartScale covers the values with round ticks, also for a flat line", () =
   const flat = chartScale(15025, 15025);
   assert.ok(flat.low < 15025 && flat.high > 15025 && flat.ticks.length >= 2);
   const zero = chartScale(0, 0);
-  assert.ok(zero.low < 0 && zero.high > 0);
+  assert.deepEqual(zero.ticks.map(compactEuro), ["-1 €", "0 €", "1 €"]);
   assert.equal(compactEuro(1450000), "14,5 mil €");
   assert.equal(compactEuro(85000), "850 €");
 });

@@ -9,22 +9,25 @@ interface SegmentedProps<T extends string> {
   options: readonly { value: T; label: string; count?: number }[];
   value: T;
   onChange: (value: T) => void;
+  /** Over night. */
+  dark?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
 /** A few options in a row, one of them chosen. */
-export const Segmented = <T extends string>({ label, options, value, onChange, style }: SegmentedProps<T>) => (
-  <View accessibilityLabel={label} style={[styles.root, style]}>
+export const Segmented = <T extends string>({ label, options, value, onChange, dark, style }: SegmentedProps<T>) => (
+  <View accessibilityLabel={label} style={[styles.root, dark && styles.dark, style]}>
     {options.map((option) => {
       const on = option.value === value;
+      const ink = dark ? (on ? color.primary : color.ivory) : on ? color.ivory : color.inkSoft;
       return (
         <Tap
           key={option.value}
           onPress={() => onChange(option.value)}
           accessibilityState={{ selected: on }}
-          style={[styles.option, on && { backgroundColor: color.primary }]}
+          style={[styles.option, on && { backgroundColor: dark ? color.ivory : color.primary }]}
         >
-          <Txt size={13} color={on ? color.ivory : color.inkSoft} numberOfLines={1}>{option.label}</Txt>
+          <Txt size={13} color={ink} numberOfLines={1}>{option.label}</Txt>
           {option.count === undefined ? null : (
             <Txt size={13} color={on ? color.gold : color.goldInk}>{option.count}</Txt>
           )}
@@ -36,6 +39,7 @@ export const Segmented = <T extends string>({ label, options, value, onChange, s
 
 const styles = StyleSheet.create({
   root: { flexDirection: "row", borderWidth: 1, borderColor: color.stoneStrong, backgroundColor: color.surface },
+  dark: { borderColor: "rgba(241,233,218,0.28)", backgroundColor: "transparent" },
   option: {
     flexGrow: 1,
     flexShrink: 1,

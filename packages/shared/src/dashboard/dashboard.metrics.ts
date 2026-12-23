@@ -18,7 +18,8 @@ export function chartScale(min: number, max: number) {
   }
   const rough = (max - min) / 4;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough)!;
+  // Las etiquetas van en euros enteros: con un paso menor se repetirían.
+  const step = Math.max(100, [1, 2, 5, 10].map((m) => m * power).find((s) => s >= rough)!);
   const low = Math.floor(min / step) * step;
   const high = Math.ceil(max / step) * step;
   const ticks = Array.from(

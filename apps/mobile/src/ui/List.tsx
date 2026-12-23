@@ -24,10 +24,10 @@ export const SectionTitle = ({ children, aside, link, style }: SectionTitleProps
 );
 
 /** A quiet link that goes somewhere else. */
-export const Door = ({ label, onPress }: { label: string; onPress: () => void }) => (
+export const Door = ({ label, tint = color.petrol, onPress }: { label: string; tint?: string; onPress: () => void }) => (
   <Tap onPress={onPress} accessibilityRole="link" style={styles.door}>
-    <Txt size={13} color={color.petrol}>{label}</Txt>
-    <Icon name="CaretRight" size={13} color={color.petrol} />
+    <Txt size={13} color={tint}>{label}</Txt>
+    <Icon name="CaretRight" size={13} color={tint} />
   </Tap>
 );
 

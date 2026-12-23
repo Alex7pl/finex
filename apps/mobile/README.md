@@ -55,6 +55,9 @@ pnpm --filter @finex/mobile test
 
 ## Diferencias con la web
 
+La disposición del resumen se guarda en el móvil, igual que la web la guarda en el navegador: no se
+sincronizan.
+
 El motor de React Native no trae todo `Intl`. Comprobado en iOS 26.5:
 
 - `bigint.toLocaleString("es-ES")` no separa los miles; usa `formatMoney`.
