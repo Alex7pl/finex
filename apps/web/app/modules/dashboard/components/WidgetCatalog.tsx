@@ -1,6 +1,10 @@
+import {
+  dashboardWidgetIds,
+  type DashboardWidgetId,
+} from "@finex/shared/dashboard/dashboard-layout.js";
+import { widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
 import { CheckIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
-import type { DashboardWidgetId } from "../dashboard-layout.js";
 import { dashboardWidgetRegistry } from "../widgets/widget-registry.js";
 
 interface WidgetCatalogProps {
@@ -32,7 +36,9 @@ export function WidgetCatalog({ open, visibleWidgetIds, onAdd, onClose }: Widget
           <button type="button" autoFocus onClick={onClose} className="action-secondary grid size-10 shrink-0 place-items-center rounded-control border-transparent" aria-label="Cerrar biblioteca"><XIcon size={18} aria-hidden="true" /></button>
         </div>
         <div className="polyptych m-7 sm:grid-cols-2">
-          {Object.values(dashboardWidgetRegistry).map(({ id, title, description, icon: Icon }) => {
+          {dashboardWidgetIds.map((id) => {
+            const { title, description } = widgetCopy[id];
+            const Icon = dashboardWidgetRegistry[id].icon;
             const isVisible = visibleWidgetIds.includes(id);
             return (
               <article key={id} className="flex min-h-44 flex-col gap-3 bg-ivory-soft p-5">

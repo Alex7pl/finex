@@ -1,28 +1,28 @@
-import { useEffect, useState } from "react";
-import { useFetcher } from "react-router";
+import { parseAmountInput } from "@finex/shared/accounts/accounts.form.js";
 import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import type { CategoryDto } from "@finex/shared/categories/categories.schema.js";
-import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
-import { notify } from "@/libs/notifications.js";
-import { parseAmountInput } from "../../accounts/accounts.form.js";
-import { Actions, FormError } from "../../accounts/components/AccountDialogs.js";
-import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import { cents } from "../../dashboard/dashboard-money.js";
-import { interestModes, paymentModes, sourcesCopy } from "../sources.copy.js";
-import { parseSourceForm } from "../sources.form.js";
+import type { SourceDto, SourceKind } from "@finex/shared/ledger/ledger.schema.js";
+import { cents } from "@finex/shared/money.js";
+import { interestModes, paymentModes, sourcesCopy } from "@finex/shared/sources/sources.copy.js";
+import { interestHelp, parseSourceForm, sourceFields } from "@finex/shared/sources/sources.form.js";
 import {
   accrueHint,
   inputAmount,
   planPreview,
   sourceCard,
   usualPayment,
-} from "../sources.metrics.js";
-import type { SourceKind } from "../sources.types.js";
+} from "@finex/shared/sources/sources.metrics.js";
+import { useEffect, useState } from "react";
+import { useFetcher } from "react-router";
+import type { ActionData } from "@/libs/action-data.js";
+import { notify } from "@/libs/notifications.js";
+import { Actions, FormError } from "../../accounts/components/AccountDialogs.js";
+import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
 
 /* Envía a una acción y, al terminar bien, avisa. Sirve también para la de
    Movimientos (marcar un pendiente): las dos responden `{ ok, message }`. */
 export function useSourceFetcher(onDone?: (id?: string) => void) {
-  const fetcher = useFetcher<{ ok: boolean; message: string; id?: string }>();
+  const fetcher = useFetcher<ActionData>();
   useEffect(() => {
     if (fetcher.state !== "idle" || !fetcher.data) return;
     if (fetcher.data.ok) {
@@ -115,19 +115,10 @@ export function SourceFormDialog({
 }) {
   const copy = sourcesCopy[kind];
   const { fetcher, pending, error } = useSourceFetcher(onSaved);
-  const [mode, setMode] = useState(
-    !item || item.capital !== null
-      ? item?.payment_type === "maturity"
-        ? "end"
-        : "quotas"
-      : "open",
-  );
-  const [interestMode, setInterestMode] = useState(
-    item?.interest_rate ? "rate" : item?.interests ? "amount" : item ? "none" : "rate",
-  );
+  const fields = sourceFields(item);
+  const [mode, setMode] = useState(fields.mode);
+  const [interestMode, setInterestMode] = useState(fields.interest_mode);
   const [preview, setPreview] = useState<{ text: string; late: boolean } | null>(null);
-  const money = (value: string | null | undefined) =>
-    value ? inputAmount(Number(cents(value))) : "";
   const atMaturity = kind === "debt" && mode === "end";
   const withTotal = kind === "debt" && mode !== "open";
   const usable = categories.filter(
@@ -158,7 +149,7 @@ export function SourceFormDialog({
             required
             maxLength={100}
             autoComplete="off"
-            defaultValue={item?.name}
+            defaultValue={fields.name}
             placeholder={copy.namePlaceholder}
             className="field px-3 font-normal"
           />
@@ -174,7 +165,7 @@ export function SourceFormDialog({
               required
               inputMode="decimal"
               autoComplete="off"
-              defaultValue={money(item?.amount)}
+              defaultValue={fields.amount}
               placeholder="0,00"
               className="field min-h-14 px-3 font-serif text-[28px] font-normal tabular-nums"
             />
@@ -189,7 +180,7 @@ export function SourceFormDialog({
                 required
                 inputMode="decimal"
                 autoComplete="off"
-                defaultValue={money(item?.capital)}
+                defaultValue={fields.capital}
                 placeholder="0,00"
                 className="field px-3 font-normal tabular-nums"
               />
@@ -213,7 +204,7 @@ export function SourceFormDialog({
                   required
                   inputMode="decimal"
                   autoComplete="off"
-                  defaultValue={item?.interest_rate ? Number(item.interest_rate).toLocaleString("es-ES") : ""}
+                  defaultValue={fields.rate}
                   placeholder="6,5"
                   className="field px-3 font-normal tabular-nums"
                 />
@@ -225,20 +216,14 @@ export function SourceFormDialog({
                   name="interests"
                   inputMode="decimal"
                   autoComplete="off"
-                  defaultValue={money(item?.interests)}
+                  defaultValue={fields.interests}
                   placeholder="0,00"
                   className="field px-3 font-normal tabular-nums"
                 />
               </label>
             ) : null}
             <p className="-mt-2 text-xs text-ink-muted">
-              {interestMode === "none"
-                ? "Devuelves exactamente lo que te prestaron."
-                : interestMode === "amount"
-                  ? "El importe es lo que pagarás de más en total, no el porcentaje."
-                  : atMaturity
-                    ? "El interés se suma cada año sobre lo que ya debes (compuesto, prorrateado por meses) y se paga todo junto al final."
-                    : "Con el tipo, FineX calcula cuánto de cada cuota es interés y cuánto baja el capital. Cambiarlo solo afecta a los pagos futuros."}
+              {interestHelp(interestMode, atMaturity)}
             </p>
             <label className={label}>
               {atMaturity ? "Vencimiento" : "Fecha límite (opcional)"}
@@ -246,7 +231,7 @@ export function SourceFormDialog({
                 type="date"
                 name="time_limit"
                 required={atMaturity}
-                defaultValue={item?.time_limit?.slice(0, 10)}
+                defaultValue={fields.time_limit}
                 className="field px-3 font-normal"
               />
             </label>
@@ -257,7 +242,7 @@ export function SourceFormDialog({
           Categoría (opcional)
           <select
             name="category_id"
-            defaultValue={item?.category_id ?? ""}
+            defaultValue={fields.category_id}
             className="field px-3 font-normal"
           >
             <option value="">Sin categoría</option>
@@ -386,7 +371,7 @@ export function DeleteSourceDialog({
             disabled={pending}
             onClick={() =>
               fetcher.submit(
-                { intent: "toggle-source", source_id: item.id, source_name: item.name, active: "false" },
+                { intent: "toggle-source", source_id: item.id, active: "false" },
                 { method: "post", action: copy.path },
               )
             }

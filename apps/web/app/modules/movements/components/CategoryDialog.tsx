@@ -1,11 +1,11 @@
+import type { CategoryDto } from "@finex/shared/categories/categories.schema.js";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
-import type { CategoryDto } from "@finex/shared/categories/categories.schema.js";
+import type { ActionData } from "@/libs/action-data.js";
 import { notify } from "@/libs/notifications.js";
 import { Actions, FormError } from "../../accounts/components/AccountDialogs.js";
 import { ColorField } from "../../accounts/components/ColorField.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import type { MovementsActionData } from "../movements.types.js";
 
 export function CategoryDialog({
   category,
@@ -14,7 +14,7 @@ export function CategoryDialog({
   category: CategoryDto;
   onClose: () => void;
 }) {
-  const fetcher = useFetcher<MovementsActionData>();
+  const fetcher = useFetcher<ActionData>();
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok) {
       notify.success(fetcher.data.message);

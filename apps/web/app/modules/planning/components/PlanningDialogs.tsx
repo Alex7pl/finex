@@ -1,19 +1,20 @@
+import { parseAmountInput } from "@finex/shared/accounts/accounts.form.js";
+import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
+import { formatMoney } from "@finex/shared/money.js";
+import { periodOptions, planningCopy } from "@finex/shared/planning/planning.copy.js";
+import type { PlanningDirection } from "@finex/shared/planning/planning.copy.js";
+import { limitOutcome } from "@finex/shared/planning/planning.metrics.js";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
-import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
+import type { ActionData } from "@/libs/action-data.js";
 import { notify } from "@/libs/notifications.js";
-import { parseAmountInput } from "../../accounts/accounts.form.js";
 import { Actions, FormError, Outcome } from "../../accounts/components/AccountDialogs.js";
 import { DashboardDialog } from "../../dashboard/components/DashboardDialog.js";
-import { formatMoney } from "../../dashboard/dashboard-money.js";
-import { periodOptions, planningCopy } from "../planning.copy.js";
-import { limitOutcome } from "../planning.metrics.js";
-import type { PlanningActionData, PlanningDirection } from "../planning.types.js";
 
 /* Cada diálogo envía a la acción de su página; al terminar bien, avisa y se cierra.
    La ruta revalida su loader sola, así que la estantería llega actualizada. */
 function usePlanningFetcher(onDone: (id?: string) => void) {
-  const fetcher = useFetcher<PlanningActionData>();
+  const fetcher = useFetcher<ActionData>();
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok) {
       notify.success(fetcher.data.message);

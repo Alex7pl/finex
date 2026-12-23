@@ -1,7 +1,7 @@
+import type { UserProfile } from "@finex/shared/users/users.schema.js";
 import { useEffect } from "react";
 import { useFetcher } from "react-router";
-import type { UserProfile } from "@finex/shared/users/users.schema.js";
-import type { ProfileActionData } from "../dashboard.types.js";
+import type { ActionData } from "@/libs/action-data.js";
 import { notify } from "@/libs/notifications.js";
 import { DashboardDialog } from "./DashboardDialog.js";
 
@@ -12,11 +12,11 @@ export function ProfileDialog({
   user: UserProfile;
   onClose: () => void;
 }) {
-  const fetcher = useFetcher<ProfileActionData>();
+  const fetcher = useFetcher<ActionData>();
   const pending = fetcher.state !== "idle";
   useEffect(() => {
     if (fetcher.state === "idle" && fetcher.data?.ok) {
-      notify.success("Perfil actualizado.");
+      notify.success(fetcher.data.message);
       onClose();
     }
   }, [fetcher.state, fetcher.data, onClose]);

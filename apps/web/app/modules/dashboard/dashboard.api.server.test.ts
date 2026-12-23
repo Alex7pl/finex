@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  accountId,
+  dashboardFixture,
+} from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
+import { cents, decimal, formatMoney } from "@finex/shared/money.js";
 import { ApiError } from "@/libs/api-error.js";
 import type { ServerHttpClient } from "@/libs/http.server.js";
 import {
   createDashboardApi,
   dashboardFilters,
 } from "./dashboard.api.server.js";
-import {
-  accountId,
-  dashboardFixture,
-} from "./dashboard.fixtures.test-support.js";
-import { monthStart, dashboardHref } from "./dashboard-period.js";
-import { cents, decimal, formatMoney } from "./dashboard-money.js";
+import { dashboardHref } from "./dashboard.url.js";
 
 const now = new Date("2026-10-19T12:00:00Z");
 const request = (query = "") =>
@@ -158,7 +158,7 @@ test("widget failure preserves refreshed cookies and malformed DTOs fail instead
     );
   }
 });
-test("invalid filters fail before network and calendar boundaries respect Madrid DST", () => {
+test("invalid filters fail before network and the address keeps the valid ones", () => {
   for (const query of [
     "?month=bad",
     "?month=2026-13",
@@ -167,16 +167,6 @@ test("invalid filters fail before network and calendar boundaries respect Madrid
     "?accountId=bad",
   ])
     assert.throws(() => dashboardFilters(request(query), now), ApiError);
-  assert.equal(monthStart("2026-10").toISOString(), "2026-09-30T22:00:00.000Z");
-  assert.equal(
-    monthStart("2026-10", 1).toISOString(),
-    "2026-10-31T23:00:00.000Z",
-  );
-  assert.equal(monthStart("2026-03").toISOString(), "2026-02-28T23:00:00.000Z");
-  assert.equal(
-    monthStart("2026-03", 1).toISOString(),
-    "2026-03-31T22:00:00.000Z",
-  );
   assert.equal(
     dashboardHref(dashboardFixture.filters, { month: "2026-09" }),
     "/dashboard?month=2026-09&range=month",

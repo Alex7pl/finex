@@ -1,10 +1,7 @@
-import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
-import {
-  TransactionDto,
-  TransactionList,
-} from "@finex/shared/transactions/transactions.schema.js";
+import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { UserProfile } from "@finex/shared/users/users.schema.js";
+import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import {
   mergeResponseCookies,
@@ -12,18 +9,6 @@ import {
   type ServerHttpClient,
 } from "@/libs/http.server.js";
 import type { AccountsData } from "./accounts.types.js";
-
-export interface CreateAccountBody {
-  name: string;
-  color: string;
-}
-
-export interface TransferBody {
-  amount: string;
-  description: string | null;
-  from_account_id: string;
-  to_account_id: string;
-}
 
 function decode<A, I>(
   schema: Schema.Schema<A, I>,
@@ -89,69 +74,7 @@ export function createAccountsApi(client: ServerHttpClient) {
         headers,
       };
     },
-    async getAccount(request: Request, accountId: string) {
-      const result = await client<unknown>(`/accounts/${accountId}`, {
-        request,
-      });
-      return {
-        data: decode(UpdatedAccount, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async createAccount(request: Request, body: CreateAccountBody) {
-      const result = await client<unknown>("/accounts", {
-        request,
-        method: "POST",
-        body,
-      });
-      return {
-        data: decode(UpdatedAccount, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async updateAccount(
-      request: Request,
-      accountId: string,
-      body: Partial<CreateAccountBody>,
-    ) {
-      const result = await client<unknown>(`/accounts/${accountId}`, {
-        request,
-        method: "PATCH",
-        body,
-      });
-      return {
-        data: decode(UpdatedAccount, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async createTransfer(
-      request: Request,
-      { to_account_id, ...body }: TransferBody,
-    ) {
-      // The API takes destination lines; this page always moves the whole amount to one account.
-      const result = await client<unknown>("/transactions", {
-        request,
-        method: "POST",
-        body: {
-          type: "transfer",
-          ...body,
-          splits: [{ account_id: to_account_id, amount: body.amount }],
-        },
-      });
-      return {
-        data: decode(TransactionDto, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async deleteAccount(request: Request, accountId: string) {
-      const result = await client<unknown>(`/accounts/${accountId}`, {
-        request,
-        method: "DELETE",
-      });
-      return { headers: result.headers };
-    },
   };
 }
 
-export type AccountsApi = ReturnType<typeof createAccountsApi>;
 export const accountsApi = createAccountsApi(serverHttp);

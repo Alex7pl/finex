@@ -36,6 +36,8 @@ export const SourceDto = Schema.Struct({
   updated_at: Schema.String,
 });
 export type SourceDto = typeof SourceDto.Type;
+/** `/incomes` and `/debts`. */
+export const SourceList = Schema.Struct({ items: Schema.Array(SourceDto) });
 export type SourceKind = SourceDto["kind"];
 /** One point per month with movements, oldest first; `interest` is the interest part of that month's movements. */
 export const SourceHistory = Schema.Struct({

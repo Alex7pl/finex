@@ -1,4 +1,4 @@
-import { accountColors, fallbackAccountColor, isAccountColor } from "../accounts.form.js";
+import { accountColors, fallbackAccountColor, isAccountColor } from "@finex/shared/accounts/accounts.form.js";
 
 /* Paleta de El hilo en arcos. Al editar algo con un color de fuera de ella, o sin color,
    se ofrece dejarlo como está: esa opción envía el campo vacío. */

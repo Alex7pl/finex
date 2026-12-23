@@ -1,4 +1,4 @@
-import { fallbackAccountColor } from "../accounts.form.js";
+import { fallbackAccountColor } from "@finex/shared/accounts/accounts.form.js";
 
 /* El arco con el color de la cuenta: identifica cada cuenta en listas y formularios. */
 export function AccountMark({

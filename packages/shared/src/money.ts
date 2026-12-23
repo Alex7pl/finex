@@ -16,3 +16,14 @@ export function formatMoney(value: string) {
   const whole = digits.length > 4 ? digits.replace(/\B(?=(\d{3})+$)/g, ".") : digits;
   return `${amount < 0n ? "−" : ""}${whole},${String(abs % 100n).padStart(2, "0")} €`;
 }
+/** "+12,00 €" or "−12,00 €". */
+export const signedMoney = (value: bigint) =>
+  `${value < 0n ? "−" : "+"}${formatMoney(decimal(value < 0n ? -value : value))}`;
+
+/** How something will be once a form is saved. */
+export interface OutcomeCell {
+  label: string;
+  value: string;
+  note?: string;
+  alert?: boolean;
+}

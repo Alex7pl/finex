@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import type { TransactionListItem } from "@finex/shared/transactions/transactions.schema.js";
 import {
   accountId,
   dashboardFixture,
   destinationId,
-} from "../../dashboard/dashboard.fixtures.test-support.js";
-import { defaultFilters } from "../movements.filters.js";
+} from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
+import { defaultFilters } from "@finex/shared/movements/movements.filters.js";
+import { movementRoute } from "@finex/shared/movements/movements.format.js";
+import type { TransactionListItem } from "@finex/shared/transactions/transactions.schema.js";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import type { MovementsData } from "../movements.types.js";
-import { movementRoute } from "./MovementList.js";
 import { MovementsPage } from "./MovementsPage.js";
 
 const transfer = dashboardFixture.transactions.items[0]!;

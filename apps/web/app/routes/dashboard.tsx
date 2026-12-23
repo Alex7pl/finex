@@ -1,17 +1,16 @@
+import { usersCommands } from "@finex/shared/users/users.commands.js";
 import { data } from "react-router";
-import type { Route } from "./+types/dashboard";
+import { commandAction } from "@/libs/command-action.server.js";
 import { routeAction, routeHandler } from "@/libs/route-handler.server.js";
 import { DashboardPage } from "@/modules/dashboard/components/DashboardPage.js";
 import { loadDashboard } from "@/modules/dashboard/dashboard.api.server.js";
-import { updateProfileAction } from "@/modules/users/users.action.server.js";
+import type { Route } from "./+types/dashboard";
 
 export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await loadDashboard(request);
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(({ request }: Route.ActionArgs) =>
-  updateProfileAction(request),
-);
+export const action = routeAction(commandAction(usersCommands));
 export function meta() {
   return [
     { title: "Resumen financiero | FineX" },

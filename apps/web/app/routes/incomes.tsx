@@ -1,20 +1,17 @@
+import { sourcesCommands } from "@finex/shared/sources/sources.commands.js";
+import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
 import { data } from "react-router";
-import type { Route } from "./+types/incomes";
+import { commandAction } from "@/libs/command-action.server.js";
 import { routeAction, routeHandler } from "@/libs/route-handler.server.js";
-import { createSourcesAction } from "@/modules/sources/sources.action.server.js";
 import { sourcesApi } from "@/modules/sources/sources.api.server.js";
-import { sourcesCopy } from "@/modules/sources/sources.copy.js";
 import { SourcesPage } from "@/modules/sources/components/SourcesPage.js";
-
-const sourcesAction = createSourcesAction("income");
+import type { Route } from "./+types/incomes";
 
 export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await sourcesApi.load(request, "income");
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(({ request }: Route.ActionArgs) =>
-  sourcesAction(request),
-);
+export const action = routeAction(commandAction(sourcesCommands("income")));
 export function meta() {
   return [
     { title: sourcesCopy.income.title },

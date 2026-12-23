@@ -1,3 +1,7 @@
+import { accountsSplit } from "@finex/shared/accounts/accounts.metrics.js";
+import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import { shortDate } from "@finex/shared/dates.js";
+import { cents, formatMoney } from "@finex/shared/money.js";
 import {
   ArrowRightIcon,
   ListIcon,
@@ -7,7 +11,6 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
-import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import { PaintDefs } from "@/components/art/Paint.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
@@ -15,7 +18,6 @@ import {
   MobileNavigation,
 } from "../../dashboard/components/DashboardNavigation.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
-import { cents, decimal, formatMoney } from "../../dashboard/dashboard-money.js";
 import type { AccountsData } from "../accounts.types.js";
 import {
   AccountFormDialog,
@@ -31,12 +33,6 @@ type OpenDialog =
   | { kind: "delete"; account: UpdatedAccount }
   | null;
 
-const shortDate = new Intl.DateTimeFormat("es-ES", {
-  day: "2-digit",
-  month: "short",
-  timeZone: "Europe/Madrid",
-});
-
 const quietAction =
   "rounded-control text-ink-soft transition-colors duration-500 hover:bg-[#eae2d2] hover:text-ink focus-visible:outline-2 focus-visible:outline-gold-deep";
 
@@ -48,15 +44,7 @@ export function AccountsPage({ data }: { data: AccountsData }) {
   const closeDialog = useCallback(() => setDialog(null), []);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
 
-  const total = accounts.reduce((sum, account) => sum + cents(account.balance), 0n);
-  const positive = accounts.reduce(
-    (sum, account) => sum + (cents(account.balance) > 0n ? cents(account.balance) : 0n),
-    0n,
-  );
-  const share = (balance: string) =>
-    positive > 0n && cents(balance) > 0n
-      ? Math.round((Number(cents(balance)) / Number(positive)) * 100)
-      : 0;
+  const { total, positive, share } = accountsSplit(accounts);
   const canTransfer = accounts.length > 1;
 
   return (
@@ -107,42 +95,36 @@ export function AccountsPage({ data }: { data: AccountsData }) {
                 Total en tus cuentas
               </h2>
               <p className="font-serif text-[52px] leading-[0.95] tracking-[-0.01em] tabular-nums sm:text-[64px]">
-                {formatMoney(decimal(total))}
+                {total}
               </p>
             </div>
-            {positive > 0n ? (
+            {positive.length ? (
               <div className="flex max-w-[620px] flex-[1_1_420px] flex-col gap-3">
                 <div
                   role="img"
                   aria-label="Reparto del dinero entre cuentas"
                   className="flex h-2 gap-0.5"
                 >
-                  {accounts
-                    .filter((account) => cents(account.balance) > 0n)
-                    .map((account) => (
-                      <span
-                        key={account.id}
-                        title={account.name}
-                        className="bg-stone-strong"
-                        style={{
-                          flex: `${Number(cents(account.balance))} 1 0`,
-                          backgroundColor: account.color ?? undefined,
-                        }}
-                      />
-                    ))}
+                  {positive.map((account) => (
+                    <span
+                      key={account.id}
+                      title={account.name}
+                      className="bg-stone-strong"
+                      style={{
+                        flex: `${Number(cents(account.balance))} 1 0`,
+                        backgroundColor: account.color ?? undefined,
+                      }}
+                    />
+                  ))}
                 </div>
                 <ul className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-ink-muted">
-                  {accounts
-                    .filter((account) => cents(account.balance) > 0n)
-                    .map((account) => (
-                      <li key={account.id} className="flex items-center gap-1.5">
-                        <AccountMark color={account.color} />
-                        {account.name}
-                        <span className="tabular-nums text-ink">
-                          {share(account.balance)} %
-                        </span>
-                      </li>
-                    ))}
+                  {positive.map((account) => (
+                    <li key={account.id} className="flex items-center gap-1.5">
+                      <AccountMark color={account.color} />
+                      {account.name}
+                      <span className="tabular-nums text-ink">{share(account)} %</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
             ) : null}
@@ -189,7 +171,7 @@ export function AccountsPage({ data }: { data: AccountsData }) {
                   </p>
                   <div className="flex items-center justify-between gap-3 border-t border-stone-line pt-3.5">
                     <span className="text-xs tabular-nums text-ink-muted">
-                      {share(account.balance)} % del total
+                      {share(account)} % del total
                     </span>
                     {canTransfer ? (
                       <button
@@ -253,7 +235,7 @@ export function AccountsPage({ data }: { data: AccountsData }) {
                       className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-stone-line py-4 last:border-0"
                     >
                       <span className="w-16 font-mono text-[11px] uppercase tracking-[0.08em] text-gold-ink">
-                        {shortDate.format(new Date(transfer.created_at))}
+                        {shortDate(transfer.created_at)}
                       </span>
                       <span className="flex min-w-0 flex-[1_1_280px] items-center gap-2.5 text-sm">
                         <span className="flex items-center gap-1.5">

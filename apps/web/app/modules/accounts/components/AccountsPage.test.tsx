@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dashboardFixture } from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { dashboardFixture } from "../../dashboard/dashboard.fixtures.test-support.js";
 import type { AccountsData } from "../accounts.types.js";
 import { AccountsPage } from "./AccountsPage.js";
 

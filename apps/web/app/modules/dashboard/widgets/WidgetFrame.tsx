@@ -1,7 +1,7 @@
+import type { DashboardWidgetId } from "@finex/shared/dashboard/dashboard-layout.js";
 import { ArrowLeftIcon, ArrowRightIcon, ArrowsInSimpleIcon, ArrowsOutSimpleIcon, DotsSixVerticalIcon, XIcon } from "@phosphor-icons/react";
 import type { DragEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { DashboardWidgetId } from "../dashboard-layout.js";
 
 interface WidgetFrameProps {
   id: DashboardWidgetId;

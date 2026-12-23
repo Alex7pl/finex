@@ -1,22 +1,21 @@
-import { Schema } from "effect";
-import { UserProfile } from "@finex/shared/users/users.schema.js";
 import {
   UpdatedAccount,
   HistoryBalance,
 } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
-import { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import { dashboardPaths } from "@finex/shared/dashboard/dashboard.paths.js";
+import type { DashboardData, DashboardFilters } from "@finex/shared/dashboard/dashboard.types.js";
+import { madridMonth } from "@finex/shared/dates.js";
+import { SourceList } from "@finex/shared/ledger/ledger.schema.js";
 import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
+import { UserProfile } from "@finex/shared/users/users.schema.js";
+import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import {
   serverHttp,
   mergeResponseCookies,
   type ServerHttpClient,
 } from "@/libs/http.server.js";
-import { madridMonth, monthStart } from "./dashboard-period.js";
-import type { DashboardData, DashboardFilters } from "./dashboard.types.js";
-
-const SourceList = Schema.Struct({ items: Schema.Array(SourceDto) });
 
 export function dashboardFilters(
   request: Request,
@@ -86,61 +85,20 @@ export function createDashboardApi(client: ServerHttpClient) {
         );
         forwarded = new Request(request.url, { headers: forwardedHeaders });
       }
-      const start = monthStart(filters.month);
-      const end = new Date(
-        Math.min(monthStart(filters.month, 1).getTime(), now.getTime()),
-      );
-      const chartStart =
-        filters.range === "year"
-          ? monthStart(filters.month, -11)
-          : filters.range === "week"
-            ? new Date(end.getTime() - 7 * 86400000)
-            : start;
-      const historyPath = (from: Date, interval: string) => {
-        const params = new URLSearchParams({
-          dateFrom: from.toISOString(),
-          dateTo: end.toISOString(),
-          interval,
-        });
-        if (filters.accountId) params.set("accountId", filters.accountId);
-        return `/accounts/balance-history?${params}`;
-      };
-      const transactionParams = new URLSearchParams({
-        dateFrom: start.toISOString(),
-        dateTo: new Date(end.getTime() - 1).toISOString(),
-        limit: "5",
-        sortOrder: "desc",
-      });
-      if (filters.accountId)
-        transactionParams.set("accountId", filters.accountId);
-      const budgetParams = new URLSearchParams({ month: filters.month });
-      if (filters.accountId) budgetParams.set("accountId", filters.accountId);
-      const monthlyPromise = read(historyPath(start, "day"), HistoryBalance);
+      const paths = dashboardPaths(filters, now);
+      // The chart may cover the same months as another request: each path is asked once.
+      const monthlyPromise = read(paths.monthly, HistoryBalance);
       const balancePromise =
-        filters.range === "month"
-          ? monthlyPromise
-          : read(
-              historyPath(
-                chartStart,
-                filters.range === "year" ? "month" : "day",
-              ),
-              HistoryBalance,
-            );
+        paths.balance === paths.monthly ? monthlyPromise : read(paths.balance, HistoryBalance);
       const calls = [
         read("/accounts", Schema.Array(UpdatedAccount)),
         monthlyPromise,
         balancePromise,
-        // The year chart already asks for these months.
-        filters.range === "year"
-          ? balancePromise
-          : read(
-              historyPath(monthStart(filters.month, -5), "month"),
-              HistoryBalance,
-            ),
-        read(`/transactions?${transactionParams}`, TransactionList),
-        read(`/budgets?${budgetParams}`, BudgetList),
-        read(`/incomes?month=${filters.month}`, SourceList),
-        read(`/debts?month=${filters.month}`, SourceList),
+        paths.months === paths.balance ? balancePromise : read(paths.months, HistoryBalance),
+        read(paths.transactions, TransactionList),
+        read(paths.budgets, BudgetList),
+        read(paths.incomes, SourceList),
+        read(paths.debts, SourceList),
       ] as const;
       const results = await Promise.allSettled(calls);
       const failed = results.find((result) => result.status === "rejected");

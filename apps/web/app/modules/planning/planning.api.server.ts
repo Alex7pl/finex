@@ -1,22 +1,20 @@
-import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
-import {
-  BudgetDto,
-  BudgetHistory,
-  BudgetList,
-} from "@finex/shared/budgets/budgets.schema.js";
+import { BudgetHistory, BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { CategoryDto } from "@finex/shared/categories/categories.schema.js";
+import { madridDay } from "@finex/shared/dates.js";
+import type { PlanningDirection } from "@finex/shared/planning/planning.copy.js";
+import { matchesStatus } from "@finex/shared/planning/planning.metrics.js";
 import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { UserProfile } from "@finex/shared/users/users.schema.js";
+import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import {
   mergeResponseCookies,
   serverHttp,
   type ServerHttpClient,
 } from "@/libs/http.server.js";
-import type { CreateBudgetBody } from "./planning.form.js";
-import { matchesStatus, parseStatus } from "./planning.metrics.js";
-import type { PlanningData, PlanningDirection } from "./planning.types.js";
+import { parseStatus } from "@/libs/shelf-url.js";
+import type { PlanningData } from "./planning.types.js";
 
 function decode<A, I>(
   schema: Schema.Schema<A, I>,
@@ -29,9 +27,6 @@ function decode<A, I>(
     throw new ApiError(502, "InvalidApiResponse", undefined, headers);
   }
 }
-
-const madridDate = (now: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(now);
 
 export function createPlanningApi(client: ServerHttpClient) {
   return {
@@ -103,7 +98,7 @@ export function createPlanningApi(client: ServerHttpClient) {
           selected,
           history,
           movements: movements?.items ?? [],
-          today: madridDate(now),
+          today: madridDay(now),
           accounts: [...accounts],
           categories: [...categories],
           budgets: [...budgets.items],
@@ -111,41 +106,7 @@ export function createPlanningApi(client: ServerHttpClient) {
         headers,
       };
     },
-    async createBudget(request: Request, body: CreateBudgetBody) {
-      const result = await client<unknown>("/budgets", {
-        request,
-        method: "POST",
-        body,
-      });
-      return {
-        data: decode(BudgetDto, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async updateBudget(
-      request: Request,
-      id: string,
-      body: Partial<CreateBudgetBody>,
-    ) {
-      const result = await client<unknown>(`/budgets/${id}`, {
-        request,
-        method: "PATCH",
-        body,
-      });
-      return {
-        data: decode(BudgetDto, result.data, result.headers),
-        headers: result.headers,
-      };
-    },
-    async deleteBudget(request: Request, id: string) {
-      const result = await client<unknown>(`/budgets/${id}`, {
-        request,
-        method: "DELETE",
-      });
-      return { headers: result.headers };
-    },
   };
 }
 
-export type PlanningApi = ReturnType<typeof createPlanningApi>;
 export const planningApi = createPlanningApi(serverHttp);

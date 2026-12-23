@@ -1,17 +1,16 @@
+import { accountsCommands } from "@finex/shared/accounts/accounts.commands.js";
 import { data } from "react-router";
-import type { Route } from "./+types/accounts";
+import { commandAction } from "@/libs/command-action.server.js";
 import { routeAction, routeHandler } from "@/libs/route-handler.server.js";
-import { accountsAction } from "@/modules/accounts/accounts.action.server.js";
 import { accountsApi } from "@/modules/accounts/accounts.api.server.js";
 import { AccountsPage } from "@/modules/accounts/components/AccountsPage.js";
+import type { Route } from "./+types/accounts";
 
 export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await accountsApi.load(request);
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(({ request }: Route.ActionArgs) =>
-  accountsAction(request),
-);
+export const action = routeAction(commandAction(accountsCommands));
 export function meta() {
   return [
     { title: "Cuentas | FineX" },

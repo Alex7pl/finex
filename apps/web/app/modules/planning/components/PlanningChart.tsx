@@ -1,5 +1,6 @@
+import { planningChart } from "@finex/shared/charts.js";
+import { eur, type PlanningDetail } from "@finex/shared/planning/planning.metrics.js";
 import { useState } from "react";
-import { eur, type PlanningDetail } from "../planning.metrics.js";
 
 const tones = {
   saving: { stroke: "#b38a4e", fill: "#ddbf8a", limit: "#7a5a2a" },
@@ -22,25 +23,11 @@ export function PlanningChart({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const tone = tones[direction];
-  const top =
-    Math.max(detail.limit, detail.current, detail.forecast?.total ?? 0, 1) * 1.14;
-  const round = (value: number) => Math.round(value * 100) / 100;
-  const sx = (x: number) => round((x / detail.domain) * 100);
-  const sy = (total: number) => round(100 - (Math.max(0, total) / top) * 100);
-  const line =
-    "M0 100" +
-    detail.points
-      .map((point) =>
-        detail.stepped
-          ? ` H${sx(point.x)} V${sy(point.total)}`
-          : ` L${sx(point.x)} ${sy(point.total)}`,
-      )
-      .join("") +
-    ` H${sx(detail.nowX)}`;
-  const active = detail.points.length
-    ? Math.min(picked ?? detail.points.length - 1, detail.points.length - 1)
+  const chart = planningChart(detail);
+  const active = chart.points.length
+    ? Math.min(picked ?? chart.points.length - 1, chart.points.length - 1)
     : -1;
-  const tip = detail.points[active];
+  const tip = chart.points[active];
   const dashed = { vectorEffect: "non-scaling-stroke" } as const;
 
   return (
@@ -74,13 +61,13 @@ export function PlanningChart({
           preserveAspectRatio="none"
           className="absolute inset-0 h-full w-full overflow-visible"
         >
-          <path d={`${line} V100 Z`} fill={tone.fill} opacity={0.3} />
-          {detail.ideal ? (
-            <path d={`M0 100 L100 ${sy(detail.limit)}`} fill="none" stroke="#5e5a52" strokeDasharray="1 4" style={dashed} />
+          <path d={chart.area} fill={tone.fill} opacity={0.3} />
+          {chart.ideal ? (
+            <path d={chart.ideal} fill="none" stroke="#5e5a52" strokeDasharray="1 4" style={dashed} />
           ) : null}
-          {detail.forecast ? (
+          {chart.forecast ? (
             <path
-              d={`M${sx(detail.nowX)} ${sy(detail.current)} L${sx(detail.forecast.x)} ${sy(detail.forecast.total)}`}
+              d={chart.forecast}
               fill="none"
               stroke={tone.stroke}
               strokeWidth={2}
@@ -88,25 +75,25 @@ export function PlanningChart({
               style={dashed}
             />
           ) : null}
-          <path d={line} fill="none" stroke={tone.stroke} strokeWidth={2} strokeLinejoin="round" style={dashed} />
+          <path d={chart.line} fill="none" stroke={tone.stroke} strokeWidth={2} strokeLinejoin="round" style={dashed} />
         </svg>
         <div
           aria-hidden="true"
           className="absolute inset-x-0 border-t border-dashed"
-          style={{ top: `${sy(detail.limit)}%`, borderColor: tone.limit }}
+          style={{ top: `${chart.limitY}%`, borderColor: tone.limit }}
         />
         <span
           className="absolute left-0 -translate-y-[120%] text-[11px] tabular-nums"
-          style={{ top: `${sy(detail.limit)}%`, color: tone.limit }}
+          style={{ top: `${chart.limitY}%`, color: tone.limit }}
         >
           {limitLabel} {eur(detail.limit)}
         </span>
         <div
           aria-hidden="true"
           className="absolute inset-y-0 border-l border-ink/20"
-          style={{ left: `${sx(detail.nowX)}%` }}
+          style={{ left: `${chart.nowX}%` }}
         />
-        {detail.points.map((point, index) => (
+        {chart.points.map((point, index) => (
           <button
             key={point.x}
             type="button"
@@ -115,7 +102,7 @@ export function PlanningChart({
             onFocus={() => setPicked(index)}
             onClick={() => setPicked(index)}
             className="group absolute -ml-3 -mt-3 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-gold-deep"
-            style={{ left: `${sx(point.x)}%`, top: `${sy(point.total)}%` }}
+            style={{ left: `${point.x}%`, top: `${point.y}%` }}
           >
             <span
               className="size-[7px] rounded-full border-[1.5px] transition-transform duration-300 group-hover:scale-[1.7] group-focus-visible:scale-[1.7] motion-reduce:transition-none"
@@ -131,8 +118,8 @@ export function PlanningChart({
             aria-hidden="true"
             className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[calc(100%+14px)] whitespace-nowrap bg-primary px-2.5 py-1.5 text-xs leading-snug text-ivory"
             style={{
-              left: `${Math.max(16, Math.min(84, sx(tip.x)))}%`,
-              top: `${sy(tip.total)}%`,
+              left: `${Math.max(16, Math.min(84, tip.x))}%`,
+              top: `${tip.y}%`,
             }}
           >
             <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-gold">

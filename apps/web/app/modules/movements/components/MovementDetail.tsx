@@ -1,78 +1,28 @@
-import { ArrowRightIcon, CheckIcon, PencilSimpleIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState } from "react";
-import { Link, useFetcher } from "react-router";
-import type { TransactionDetail } from "@finex/shared/transactions/transactions.schema.js";
-import { SearchSelect } from "@/components/ui/SearchSelect.js";
-import { notify } from "@/libs/notifications.js";
-import { AccountMark } from "../../accounts/components/AccountMark.js";
-import { fallbackAccountColor } from "../../accounts/accounts.form.js";
-import { cents, decimal, formatMoney } from "../../dashboard/dashboard-money.js";
-import { movementsHref } from "../movements.filters.js";
+import { fallbackAccountColor } from "@finex/shared/accounts/accounts.form.js";
+import { formatMoney } from "@finex/shared/money.js";
 import {
-  destinations,
-  kindColor,
+  balanceEffects,
+  endpoints,
   kindLabel,
   longDate,
   movementTitle,
   stateLabel,
   transactionAmount,
-} from "../movements.format.js";
-import type { MovementsActionData, MovementsData } from "../movements.types.js";
+  type Endpoint,
+} from "@finex/shared/movements/movements.format.js";
+import { ArrowRightIcon, CheckIcon, PencilSimpleIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useFetcher } from "react-router";
+import { SearchSelect } from "@/components/ui/SearchSelect.js";
+import type { ActionData } from "@/libs/action-data.js";
+import { notify } from "@/libs/notifications.js";
+import { AccountMark } from "../../accounts/components/AccountMark.js";
+import type { MovementsData } from "../movements.types.js";
+import { movementsHref } from "../movements.url.js";
 import { CategoryDialog } from "./CategoryDialog.js";
+import { kindColor } from "./MovementList.js";
 
-type Node = { key: string; name: string; sub: string; color?: string | null };
-
-/* Extremos del movimiento: quién pone el dinero y quién lo recibe. */
-function endpoints(movement: TransactionDetail): { from: Node[]; to: Node[] } {
-  const accounts: Node[] = destinations(movement).map((account) => ({
-    key: account.id,
-    name: account.name,
-    sub: "Cuenta",
-    color: account.color,
-  }));
-  if (movement.kind === "transfer")
-    return {
-      from: [
-        {
-          key: "from",
-          name: movement.from_account?.name ?? "Origen sin cuenta",
-          sub: "Cuenta",
-          color: movement.from_account?.color ?? null,
-        },
-      ],
-      to: accounts,
-    };
-  if (movement.kind === "income")
-    return {
-      from: [
-        {
-          key: "source",
-          name: movement.source?.name ?? "Ingreso",
-          sub: movement.source ? "Ingreso recurrente" : "Origen sin registrar",
-        },
-      ],
-      to: accounts,
-    };
-  const budgets = movement.splits.flatMap((split) => (split.budget ? [split.budget] : []));
-  return {
-    from: accounts,
-    to: budgets.length
-      ? [...new Map(budgets.map((budget) => [budget.id, budget])).values()].map((budget) => ({
-          key: budget.id,
-          name: budget.name ?? "Presupuesto",
-          sub: budget.direction === "saving" ? "Objetivo" : "Presupuesto",
-        }))
-      : [
-          {
-            key: "expense",
-            name: movement.source?.name ?? "Gasto",
-            sub: "Sin presupuesto",
-          },
-        ],
-  };
-}
-
-function Nodes({ title, items }: { title: string; items: readonly Node[] }) {
+function Nodes({ title, items }: { title: string; items: readonly Endpoint[] }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
@@ -109,7 +59,7 @@ export function MovementDetail({
   onDelete: () => void;
 }) {
   const movement = data.detail!;
-  const fetcher = useFetcher<MovementsActionData>();
+  const fetcher = useFetcher<ActionData>();
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
   const closeCategory = useCallback(() => setEditingCategory(null), []);
   const editedCategory = data.categories.find((item) => item.id === editingCategory);
@@ -128,17 +78,6 @@ export function MovementDetail({
       { method: "post", action: "/movements" },
     );
   const { from, to } = endpoints(movement);
-  // Las barras comparan el saldo de cada cuenta antes y después, a la misma escala.
-  const scale = movement.effects.reduce((max, effect) => {
-    const values = [cents(effect.before), cents(effect.after)].map((value) =>
-      value < 0n ? -value : value,
-    );
-    return values.reduce((a, b) => (b > a ? b : a), max);
-  }, 1n);
-  const width = (value: string) => {
-    const amount = cents(value);
-    return `${Number(((amount < 0n ? -amount : amount) * 100n) / scale)}%`;
-  };
   const settleLabel =
     movement.kind === "income" ? "Marcar como cobrado" : "Marcar como pagado";
   const categories = data.categories.filter((category) => category.kind === movement.kind);
@@ -264,50 +203,44 @@ export function MovementDetail({
 
       <div className={`${block} gap-4`}>
         <h3 className={heading}>Tu saldo, antes y después</h3>
-        {movement.effects.map((effect) => {
-          const delta = cents(effect.after) - cents(effect.before);
-          return (
-            <div key={effect.account.id} className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-[13px] font-medium">
-                  <AccountMark color={effect.account.color} />
-                  {effect.account.name}
-                </span>
-                <span
-                  className={`font-mono text-xs tabular-nums ${delta > 0n ? "text-petrol" : delta < 0n ? "text-terracotta-deep" : "text-ink-muted"}`}
-                >
-                  {delta === 0n
-                    ? "Sin cambios"
-                    : `${delta > 0n ? "+" : "−"}${formatMoney(decimal(delta < 0n ? -delta : delta))}`}
-                </span>
-              </div>
-              <dl className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
-                <dt className="text-ink-muted">Antes</dt>
-                <dd aria-hidden="true" className="h-1.5 bg-stone-line">
-                  <span className="block h-1.5 bg-stone-strong" style={{ width: width(effect.before) }} />
-                </dd>
-                <dd className="text-right text-ink-muted">{formatMoney(effect.before)}</dd>
-                <dt className="font-medium">Después</dt>
-                <dd aria-hidden="true" className="h-1.5 bg-stone-line">
-                  <span
-                    className="block h-1.5"
-                    style={{
-                      width: width(effect.after),
-                      backgroundColor: effect.account.color ?? fallbackAccountColor,
-                    }}
-                  />
-                </dd>
-                <dd className="text-right font-semibold">{formatMoney(effect.after)}</dd>
-              </dl>
-              {cents(effect.pending) > 0n ? (
-                <p className="border border-dashed border-gold-deep bg-[#fbf3e2] px-2.5 py-2 text-xs text-secondary-foreground">
-                  Quedan {formatMoney(effect.pending)} pendientes en esta cuenta. El saldo
-                  cambiará cuando los completes.
-                </p>
-              ) : null}
+        {balanceEffects(movement).map((effect) => (
+          <div key={effect.account.id} className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-[13px] font-medium">
+                <AccountMark color={effect.account.color} />
+                {effect.account.name}
+              </span>
+              <span
+                className={`font-mono text-xs tabular-nums ${effect.change > 0 ? "text-petrol" : effect.change < 0 ? "text-terracotta-deep" : "text-ink-muted"}`}
+              >
+                {effect.changeText}
+              </span>
             </div>
-          );
-        })}
+            <dl className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
+              <dt className="text-ink-muted">Antes</dt>
+              <dd aria-hidden="true" className="h-1.5 bg-stone-line">
+                <span className="block h-1.5 bg-stone-strong" style={{ width: `${effect.beforeWidth}%` }} />
+              </dd>
+              <dd className="text-right text-ink-muted">{formatMoney(effect.before)}</dd>
+              <dt className="font-medium">Después</dt>
+              <dd aria-hidden="true" className="h-1.5 bg-stone-line">
+                <span
+                  className="block h-1.5"
+                  style={{
+                    width: `${effect.afterWidth}%`,
+                    backgroundColor: effect.account.color ?? fallbackAccountColor,
+                  }}
+                />
+              </dd>
+              <dd className="text-right font-semibold">{formatMoney(effect.after)}</dd>
+            </dl>
+            {effect.waiting ? (
+              <p className="border border-dashed border-gold-deep bg-[#fbf3e2] px-2.5 py-2 text-xs text-secondary-foreground">
+                {effect.waiting}
+              </p>
+            ) : null}
+          </div>
+        ))}
       </div>
 
       <dl className={`${block} grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[13px]`}>

@@ -1,22 +1,22 @@
-import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { CategoryDto } from "@finex/shared/categories/categories.schema.js";
 import { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
+import { apiQuery } from "@finex/shared/movements/movements.filters.js";
 import {
   TransactionDetail,
   TransactionList,
 } from "@finex/shared/transactions/transactions.schema.js";
 import { UserProfile } from "@finex/shared/users/users.schema.js";
+import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import {
   mergeResponseCookies,
   serverHttp,
   type ServerHttpClient,
 } from "@/libs/http.server.js";
-import { apiQuery, parseFilters } from "./movements.filters.js";
-import type { MovementPayload } from "./movements.form.js";
 import type { MovementsData } from "./movements.types.js";
+import { parseFilters } from "./movements.url.js";
 
 function decode<A, I>(
   schema: Schema.Schema<A, I>,
@@ -30,27 +30,7 @@ function decode<A, I>(
   }
 }
 
-export interface SettleLine {
-  account_id: string;
-  amount: string;
-  state: "Pending" | "Completed";
-  budget_id: string | null;
-}
-
 export function createMovementsApi(client: ServerHttpClient) {
-  async function send<A, I>(
-    request: Request,
-    path: string,
-    schema: Schema.Schema<A, I>,
-    method?: "POST" | "PUT" | "PATCH",
-    body?: unknown,
-  ) {
-    const result = await client<unknown>(path, { request, method, body });
-    return {
-      data: decode(schema, result.data, result.headers),
-      headers: result.headers,
-    };
-  }
   return {
     async load(
       request: Request,
@@ -123,38 +103,7 @@ export function createMovementsApi(client: ServerHttpClient) {
         headers,
       };
     },
-    getMovement: (request: Request, id: string) =>
-      send(request, `/transactions/${id}`, TransactionDetail),
-    createMovement: (request: Request, body: MovementPayload) =>
-      send(request, "/transactions", TransactionDetail, "POST", body),
-    updateMovement: (request: Request, id: string, body: MovementPayload) =>
-      send(request, `/transactions/${id}`, TransactionDetail, "PUT", body),
-    async deleteMovement(request: Request, id: string) {
-      const result = await client<unknown>(`/transactions/${id}`, {
-        request,
-        method: "DELETE",
-      });
-      return { headers: result.headers };
-    },
-    settle: (request: Request, id: string, splits: readonly SettleLine[]) =>
-      send(request, `/transactions/${id}/splits`, TransactionDetail, "PUT", {
-        splits,
-      }),
-    setCategory: (request: Request, id: string, category_id: string | null) =>
-      send(request, `/transactions/${id}/category`, TransactionDetail, "PATCH", {
-        category_id,
-      }),
-    createCategory: (
-      request: Request,
-      body: { name: string; kind: "income" | "expense" },
-    ) => send(request, "/categories", CategoryDto, "POST", body),
-    updateCategory: (
-      request: Request,
-      id: string,
-      body: { name: string; color?: string },
-    ) => send(request, `/categories/${id}`, CategoryDto, "PATCH", body),
   };
 }
 
-export type MovementsApi = ReturnType<typeof createMovementsApi>;
 export const movementsApi = createMovementsApi(serverHttp);

@@ -402,6 +402,12 @@ importers:
         specifier: ^3.21.2
         version: 3.21.2
     devDependencies:
+      '@types/node':
+        specifier: ^24.12.4
+        version: 24.12.4
+      tsx:
+        specifier: ^4.22.3
+        version: 4.22.3
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

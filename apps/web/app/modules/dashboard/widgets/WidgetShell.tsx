@@ -1,3 +1,5 @@
+import type { DashboardWidgetId } from "@finex/shared/dashboard/dashboard-layout.js";
+import { widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
 import { ArrowRightIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -8,10 +10,8 @@ import { cn } from "@/lib/utils";
    del resumen (subgrid), así que caen a la misma altura en los widgets vecinos.
    El enlace del título cubre el widget entero; filas y controles van por encima. */
 export function WidgetShell({
-  id,
-  title,
+  widget,
   to,
-  door,
   aside,
   label,
   big,
@@ -24,11 +24,9 @@ export function WidgetShell({
   bodyClassName,
   children,
 }: {
-  id: string;
-  title: string;
+  widget: DashboardWidgetId;
   /** La página de la sección. */
   to: string;
-  door?: string;
   /** Un control en lugar de la puerta, a la derecha del título. */
   aside?: ReactNode;
   label?: string;
@@ -45,11 +43,12 @@ export function WidgetShell({
   bodyClassName?: string;
   children?: ReactNode;
 }) {
+  const { title, door } = widgetCopy[widget];
   const muted = dark ? "text-[#b5bdb8]" : "text-ink-muted";
   return (
     <section
-      id={id}
-      aria-labelledby={`${id}-title`}
+      id={widget}
+      aria-labelledby={`${widget}-title`}
       className={cn(
         "relative row-span-4 grid h-full grid-rows-subgrid gap-y-0 p-7 transition-colors duration-500",
         dark
@@ -59,7 +58,7 @@ export function WidgetShell({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-4">
-        <h2 id={`${id}-title`} className="text-[15px] font-semibold">
+        <h2 id={`${widget}-title`} className="text-[15px] font-semibold">
           <Link
             to={to}
             className={`after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-4 ${dark ? "focus-visible:after:outline-gold" : "focus-visible:after:outline-gold-deep"}`}
@@ -207,6 +206,6 @@ export function WidgetRows<T>({
   );
 }
 
-export const WidgetEmpty = ({ children }: { children: ReactNode }) => (
-  <p className="my-auto text-sm text-ink-muted">{children}</p>
+export const WidgetEmpty = ({ widget }: { widget: DashboardWidgetId }) => (
+  <p className="my-auto text-sm text-ink-muted">{widgetCopy[widget].empty}</p>
 );

@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { dashboardFixture } from "../../dashboard/dashboard.fixtures.test-support.js";
-import { MovementDialog } from "../../movements/components/MovementDialog.js";
+import { dashboardFixture } from "@finex/shared/dashboard/dashboard.fixtures.test-support.js";
 import {
   budget,
   dailyHistory,
@@ -15,7 +12,10 @@ import {
   leisure,
   monthlyHistory,
   today,
-} from "../planning.fixtures.test-support.js";
+} from "@finex/shared/planning/planning.fixtures.test-support.js";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { MovementDialog } from "../../movements/components/MovementDialog.js";
 import type { PlanningData } from "../planning.types.js";
 import { PlanningPage } from "./PlanningPage.js";
 

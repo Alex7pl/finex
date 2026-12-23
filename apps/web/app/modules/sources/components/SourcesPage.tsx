@@ -1,23 +1,24 @@
+import type { ShelfStatus } from "@finex/shared/planning/planning.metrics.js";
+import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
+import {
+  matchesStatus,
+  monthName,
+  monthlySum,
+  sourceCard,
+  sourcesSummary,
+} from "@finex/shared/sources/sources.metrics.js";
 import { CalendarCheckIcon, ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LevelOrb, PaintDefs } from "@/components/art/Paint.js";
+import { shelfHref } from "@/libs/shelf-url.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
   DashboardSidebar,
   MobileNavigation,
 } from "../../dashboard/components/DashboardNavigation.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
-import { sourcesCopy } from "../sources.copy.js";
-import {
-  matchesStatus,
-  monthName,
-  monthlySum,
-  sourceCard,
-  sourcesHref,
-  sourcesSummary,
-} from "../sources.metrics.js";
-import type { SourcesData, SourcesStatus } from "../sources.types.js";
+import type { SourcesData } from "../sources.types.js";
 import { SourcesDetail } from "./SourcesDetail.js";
 import {
   DeleteSourceDialog,
@@ -26,7 +27,6 @@ import {
   useSourceFetcher,
 } from "./SourcesDialogs.js";
 
-const segmentColors = ["#24505a", "#b38a4e", "#a9502c", "#15313a", "#7a5a2a", "#8c8269"];
 const cell =
   "transition-colors duration-500 hover:bg-[#efe6d4] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-deep";
 
@@ -44,7 +44,7 @@ export function SourcesPage({ data }: { data: SourcesData }) {
     (id?: string) => {
       // A new one shows whatever the filter was, and comes selected.
       if (id && dialog === "create")
-        navigate(sourcesHref(copy.path, { status: "all", selected: id }), {
+        navigate(shelfHref(copy.path, { status: "all", selected: id }), {
           preventScrollReset: true,
         });
       setDialog(null);
@@ -58,15 +58,11 @@ export function SourcesPage({ data }: { data: SourcesData }) {
   const selectedCard = selected ? sourceCard(selected, month) : null;
   const summary = sourcesSummary(kind, items, others, month);
   const inB = items.filter(matchesStatus("b", month)).length;
-  const filters: [SourcesStatus, string, number][] = [
+  const filters: [ShelfStatus, string, number][] = [
     ["all", copy.all, items.length],
     ["a", copy.filterA, items.length - inB],
     ["b", copy.filterB, inB],
   ];
-  const segments = summary.segments.map((segment, index) => ({
-    ...segment,
-    color: segmentColors[index % segmentColors.length],
-  }));
   const nameOf = (list: readonly { id: string; name: string }[], id: string | null, fallback: string) =>
     list.find((entry) => entry.id === id)?.name ?? fallback;
 
@@ -171,10 +167,10 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                   </div>
                 ))}
               </dl>
-              {segments.length ? (
+              {summary.segments.length ? (
                 <>
                   <div role="img" aria-label={`Reparto entre ${copy.many}`} className="flex h-2 gap-0.5">
-                    {segments.map((segment) => (
+                    {summary.segments.map((segment) => (
                       <span
                         key={segment.name}
                         title={segment.name}
@@ -183,7 +179,7 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                     ))}
                   </div>
                   <ul className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-ink-muted">
-                    {segments.map((segment) => (
+                    {summary.segments.map((segment) => (
                       <li key={segment.name} className="flex items-center gap-1.5">
                         <span
                           aria-hidden="true"
@@ -208,7 +204,7 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                 {filters.map(([value, label, count]) => (
                   <Link
                     key={value}
-                    to={sourcesHref(copy.path, { status: value, selected: data.selected })}
+                    to={shelfHref(copy.path, { status: value, selected: data.selected })}
                     preventScrollReset
                     aria-current={status === value ? "true" : undefined}
                     className={`flex min-h-11 items-center gap-1.5 rounded-control px-3.5 text-[13px] font-medium ${status === value ? "action-primary" : "action-secondary"}`}
@@ -228,7 +224,7 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                   return (
                     <li key={item.id} className="fx-cell flex">
                       <Link
-                        to={sourcesHref(copy.path, { status, selected: item.id })}
+                        to={shelfHref(copy.path, { status, selected: item.id })}
                         preventScrollReset
                         aria-current={on ? "true" : undefined}
                         className={`flex min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-[18px] ${cell} ${on ? "bg-parchment" : "bg-ivory-soft"}`}

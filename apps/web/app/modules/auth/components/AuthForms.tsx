@@ -1,7 +1,7 @@
+import { passwordChecks } from "@finex/shared/auth/auth.validation.js";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuthActionFailure, LoginSubmission, RegisterSubmission } from "../auth.types.js";
-import { passwordChecks } from "../auth.validation.js";
 import { AuthField, FormAlert, PasswordField, SubmitButton } from "./AuthUi.js";
 
 interface LoginFormProps {

@@ -1,24 +1,20 @@
-import { Schema } from "effect";
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
 import { CategoryDto } from "@finex/shared/categories/categories.schema.js";
-import { SourceDto, SourceHistory } from "@finex/shared/ledger/ledger.schema.js";
-import {
-  TransactionDto,
-  TransactionList,
-} from "@finex/shared/transactions/transactions.schema.js";
+import { madridDay } from "@finex/shared/dates.js";
+import { SourceHistory, SourceList, type SourceKind } from "@finex/shared/ledger/ledger.schema.js";
+import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
+import { matchesStatus } from "@finex/shared/sources/sources.metrics.js";
+import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { UserProfile } from "@finex/shared/users/users.schema.js";
+import { Schema } from "effect";
 import { ApiError } from "@/libs/api-error.js";
 import {
   mergeResponseCookies,
   serverHttp,
   type ServerHttpClient,
 } from "@/libs/http.server.js";
-import { sourcesCopy } from "./sources.copy.js";
-import type { AccrueBody, SourceBody } from "./sources.form.js";
-import { matchesStatus, parseStatus } from "./sources.metrics.js";
-import type { SourceKind, SourcesData } from "./sources.types.js";
-
-const SourceList = Schema.Struct({ items: Schema.Array(SourceDto) });
+import { parseStatus } from "@/libs/shelf-url.js";
+import type { SourcesData } from "./sources.types.js";
 
 function decode<A, I>(schema: Schema.Schema<A, I>, value: unknown, headers: Headers) {
   try {
@@ -28,20 +24,7 @@ function decode<A, I>(schema: Schema.Schema<A, I>, value: unknown, headers: Head
   }
 }
 
-const madridDate = (now: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(now);
-
 export function createSourcesApi(client: ServerHttpClient) {
-  async function send<A, I>(
-    request: Request,
-    path: string,
-    schema: Schema.Schema<A, I>,
-    method = "GET",
-    body?: unknown,
-  ) {
-    const result = await client<unknown>(path, { request, method, body });
-    return { data: decode(schema, result.data, result.headers), headers: result.headers };
-  }
   return {
     async load(
       request: Request,
@@ -78,7 +61,7 @@ export function createSourcesApi(client: ServerHttpClient) {
       }
       const params = new URL(request.url).searchParams;
       const status = parseStatus(params.get("status"));
-      const today = madridDate(now);
+      const today = madridDay(now);
       const month = today.slice(0, 7);
       const other = kind === "income" ? "debt" : "income";
       const [own, others, accounts, categories] = await Promise.all([
@@ -109,19 +92,7 @@ export function createSourcesApi(client: ServerHttpClient) {
         headers,
       };
     },
-    list: (request: Request, kind: SourceKind, month: string) =>
-      send(request, `${sourcesCopy[kind].path}?month=${month}`, SourceList),
-    /** Crea, o cambia el que lleva `id`. */
-    save: (request: Request, kind: SourceKind, body: Partial<SourceBody> | { is_active: boolean }, id?: string) =>
-      send(request, `${sourcesCopy[kind].path}${id ? `/${id}` : ""}`, SourceDto, id ? "PATCH" : "POST", body),
-    async remove(request: Request, kind: SourceKind, id: string) {
-      const result = await client<unknown>(`${sourcesCopy[kind].path}/${id}`, { request, method: "DELETE" });
-      return { headers: result.headers };
-    },
-    accrue: (request: Request, kind: SourceKind, id: string, body: AccrueBody) =>
-      send(request, `${sourcesCopy[kind].path}/${id}/accrue`, TransactionDto, "POST", body),
   };
 }
 
-export type SourcesApi = ReturnType<typeof createSourcesApi>;
 export const sourcesApi = createSourcesApi(serverHttp);

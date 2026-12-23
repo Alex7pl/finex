@@ -1,32 +1,31 @@
+import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
+import { planningCopy } from "@finex/shared/planning/planning.copy.js";
+import {
+  isFlagged,
+  matchesStatus,
+  planningCard,
+  planningSummary,
+  type ShelfStatus,
+} from "@finex/shared/planning/planning.metrics.js";
 import { ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LevelOrb, PaintDefs } from "@/components/art/Paint.js";
+import { shelfHref } from "@/libs/shelf-url.js";
 import { DashboardBackdrop } from "../../dashboard/components/DashboardBackdrop.js";
 import {
   DashboardSidebar,
   MobileNavigation,
 } from "../../dashboard/components/DashboardNavigation.js";
-import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
-import { cents } from "../../dashboard/dashboard-money.js";
 import { MovementDialog } from "../../movements/components/MovementDialog.js";
-import { planningCopy } from "../planning.copy.js";
-import {
-  isFlagged,
-  matchesStatus,
-  planningCard,
-  planningHref,
-  planningSummary,
-} from "../planning.metrics.js";
-import type { PlanningData, PlanningStatus } from "../planning.types.js";
+import type { PlanningData } from "../planning.types.js";
 import { PlanningDetail } from "./PlanningDetail.js";
 import {
   DeletePlanningDialog,
   PlanningFormDialog,
 } from "./PlanningDialogs.js";
 
-const segmentColors = ["#24505a", "#b38a4e", "#a9502c", "#15313a", "#7a5a2a", "#8c8269"];
 const cell =
   "transition-colors duration-500 hover:bg-[#efe6d4] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-deep";
 
@@ -49,7 +48,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
       closeDialog();
       // The saved one shows whatever the filter was, and comes selected.
       if (id)
-        navigate(planningHref(copy.path, { status: "all", selected: id }), {
+        navigate(shelfHref(copy.path, { status: "all", selected: id }), {
           preventScrollReset: true,
         });
     },
@@ -60,18 +59,11 @@ export function PlanningPage({ data }: { data: PlanningData }) {
   const selected = visible.find((budget) => budget.id === data.selected) ?? null;
   const summary = planningSummary(items);
   const flagged = items.filter(isFlagged).length;
-  const filters: [PlanningStatus, string, number][] = [
+  const filters: [ShelfStatus, string, number][] = [
     ["all", "Todos", items.length],
     ["a", copy.filterA, items.length - flagged],
     ["b", copy.filterB, flagged],
   ];
-  const segments = items
-    .map((budget, index) => ({
-      name: budget.name ?? copy.fallbackName,
-      share: Number(cents(budget.current)),
-      color: segmentColors[index % segmentColors.length],
-    }))
-    .filter((segment) => segment.share > 0);
 
   // On a phone the detail sits below the shelf: bring it into view after choosing a card.
   const detailRef = useRef<HTMLDivElement>(null);
@@ -159,10 +151,10 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   </div>
                 ))}
               </dl>
-              {segments.length ? (
+              {summary.segments.length ? (
                 <>
                   <div role="img" aria-label={`Reparto entre ${copy.many}`} className="flex h-2 gap-0.5">
-                    {segments.map((segment) => (
+                    {summary.segments.map((segment) => (
                       <span
                         key={segment.name}
                         title={segment.name}
@@ -171,7 +163,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                     ))}
                   </div>
                   <ul className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-ink-muted">
-                    {segments.map((segment) => (
+                    {summary.segments.map((segment) => (
                       <li key={segment.name} className="flex items-center gap-1.5">
                         <span
                           aria-hidden="true"
@@ -196,7 +188,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                 {filters.map(([value, label, count]) => (
                   <Link
                     key={value}
-                    to={planningHref(copy.path, { status: value, selected: data.selected })}
+                    to={shelfHref(copy.path, { status: value, selected: data.selected })}
                     preventScrollReset
                     aria-current={status === value ? "true" : undefined}
                     className={`flex min-h-11 items-center gap-1.5 rounded-control px-3.5 text-[13px] font-medium ${status === value ? "action-primary" : "action-secondary"}`}
@@ -217,7 +209,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   return (
                     <li key={budget.id} className="fx-cell flex">
                       <Link
-                        to={planningHref(copy.path, { status, selected: budget.id })}
+                        to={shelfHref(copy.path, { status, selected: budget.id })}
                         preventScrollReset
                         aria-current={on ? "true" : undefined}
                         className={`flex min-w-0 flex-1 flex-col gap-3 px-4 pb-5 pt-[18px] ${cell} ${on ? "bg-parchment" : "bg-ivory-soft"}`}
