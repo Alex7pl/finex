@@ -6,6 +6,7 @@
   "scripts": {
     "prestart": "pnpm --filter @finex/shared build",
     "start": "expo start",
+    "eas-build-post-install": "pnpm --filter @finex/shared build",
     "pretypecheck": "pnpm --filter @finex/shared build",
     "typecheck": "tsc",
     "pretest": "pnpm --filter @finex/shared build",

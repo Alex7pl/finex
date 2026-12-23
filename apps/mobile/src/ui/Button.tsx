@@ -27,6 +27,8 @@ export function Button({ label, icon, kind = "primary", grow, busy, disabled, st
   return (
     <Tap
       disabled={off}
+      // Android would fade the border and the background apart, one over the other.
+      needsOffscreenAlphaCompositing={off}
       accessibilityState={{ disabled: !!off, busy }}
       {...props}
       style={[

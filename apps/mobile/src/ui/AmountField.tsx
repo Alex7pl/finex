@@ -33,6 +33,8 @@ const styles = StyleSheet.create({
   input: {
     alignSelf: "stretch",
     height: 68,
+    // Android gives inputs one of its own, which cuts figures this tall.
+    paddingVertical: 0,
     borderBottomWidth: 1,
     borderBottomColor: palette.goldDeep,
     textAlign: "center",
