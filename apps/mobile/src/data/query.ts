@@ -1,6 +1,7 @@
 import type { Command, CommandResult } from "@finex/shared/commands.js";
 import { focusManager, QueryCache, QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import type { Schema } from "effect";
+import { useEffect } from "react";
 import { AppState } from "react-native";
 import { toast } from "@/ui/toasts";
 import { api } from "./api";
@@ -45,6 +46,15 @@ export function useCommand(command: Command, onDone?: (result: Done) => void) {
     },
   });
   return { run: mutate, pending: isPending, error: error ? failure(error) : data && !data.ok ? data.message : null };
+}
+
+/** The same for what has no form around it: what goes wrong is also a notification. */
+export function useAction(command: Command) {
+  const { run, pending, error } = useCommand(command);
+  useEffect(() => {
+    if (error) toast(error, "error");
+  }, [error]);
+  return { run, pending };
 }
 
 /** What to say about an error the API does not explain. */

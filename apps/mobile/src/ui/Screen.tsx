@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useScrollToTop } from "expo-router";
+import { useRef, useState, type ReactNode } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "./Icon";
@@ -94,10 +95,14 @@ export function Screen({ background = color.canvas, footer, children, ...bar }: 
   const insets = useSafeAreaInsets();
   const { scrolled, onScroll } = useScrolled();
   const refresh = useRefresh();
+  const scroll = useRef<ScrollViewInstance>(null);
+  // Pressing the tab that is already open.
+  useScrollToTop(scroll);
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
       <ScreenBar {...bar} scrolled={scrolled} />
       <ScrollView
+        ref={scroll}
         onScroll={onScroll}
         scrollEventThrottle={32}
         refreshControl={refresh}
