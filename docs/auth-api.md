@@ -33,6 +33,7 @@ Los contratos están en `@finex/shared/auth/auth.schema.js`.
 | 401 | `UnauthorizedError` | Token de renovación inválido, caducado o ya usado: hay que volver a entrar. |
 | 404 | `UserNotFound` | Correo o contraseña incorrectos. |
 | 409 | `UserAlreadyExists` | Ya hay una cuenta con ese correo o nombre de usuario. |
+| 429 | `TooManyAttempts` | Más de 10 intentos de entrar en una cuenta en 15 minutos, o más de 20 altas en una hora entre todos. |
 
 ## Reglas para el cliente
 

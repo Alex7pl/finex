@@ -56,6 +56,12 @@ export function hasErrors(errors: object): boolean {
 
 /** API errors the sign-in and sign-up forms can explain, by code. */
 export const authErrors = {
-  login: { UserNotFound: "El correo o la contraseña no son correctos." },
-  register: { UserAlreadyExists: "Ya existe una cuenta con ese correo o nombre de usuario." },
+  login: {
+    UserNotFound: "El correo o la contraseña no son correctos.",
+    TooManyAttempts: "Demasiados intentos. Espera 15 minutos y vuelve a probar.",
+  },
+  register: {
+    UserAlreadyExists: "Ya existe una cuenta con ese correo o nombre de usuario.",
+    TooManyAttempts: "Ahora mismo no podemos crear más cuentas. Prueba dentro de una hora.",
+  },
 } as const satisfies Record<string, Record<string, string>>;

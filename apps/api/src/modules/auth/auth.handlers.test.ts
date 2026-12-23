@@ -377,3 +377,17 @@ test("mobile logout revokes the session and accepts a token that is already gone
   }
   assert.deepEqual(revoked, [familyId]);
 });
+
+test("an account stops accepting passwords after too many wrong ones, on the web and in the app", async () => {
+  const wrong = { email: "Guessed@test.dev", password: "wrong" };
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    assert.equal((await requestAuth({ path: "/auth/mobile/login", body: wrong })).status, 404);
+  }
+  const right = { email: "guessed@test.dev", password: user.password };
+  for (const path of ["/auth/mobile/login", "/auth/login"] as const) {
+    const blocked = await requestAuth({ path, body: right, origin: "https://web.example.com" });
+    assert.equal(blocked.status, 429);
+    assert.deepEqual(blocked.body, { error: { code: "TooManyAttempts", requestId: "request-123" } });
+  }
+  assert.equal((await requestAuth({ path: "/auth/mobile/login" })).status, 200);
+});
