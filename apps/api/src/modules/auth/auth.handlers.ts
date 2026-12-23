@@ -1,7 +1,7 @@
 import { requireAllowedOrigin } from "@/middleware/allowed-origin.middleware.js";
 import { makeHandler } from "@/middleware/make-handler.js";
 import { runPublic } from "@/runtime/run-request.js";
-import { LoginInput, MobileRefreshInput, type MobileSession } from "@finex/shared/auth/auth.schema.js";
+import { LoginInput, MobileRefreshInput, RegisterInput, type MobileSession } from "@finex/shared/auth/auth.schema.js";
 import { UnauthorizedError, ValidationError } from "@finex/shared/errors.js";
 import { Effect, Schema } from "effect";
 import express from "express";
@@ -114,6 +114,9 @@ export function createAuthRouter(run: typeof runPublic = runPublic) {
   // cookies here. The web must keep using the routes above, where page scripts cannot read them.
   router.post("/mobile/login", makeHandler(run)((req) =>
     decodeBody(LoginInput, req.body).pipe(Effect.flatMap(login), Effect.map(mobileSession)),
+  ));
+  router.post("/mobile/register", makeHandler(run)((req) =>
+    decodeBody(RegisterInput, req.body).pipe(Effect.flatMap(register), Effect.map(mobileSession)),
   ));
   router.post("/mobile/refresh", makeHandler(run)((req) =>
     decodeBody(MobileRefreshInput, req.body).pipe(

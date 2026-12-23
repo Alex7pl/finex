@@ -44,7 +44,7 @@ function repository(overrides: Partial<AuthRepositoryService> = {}): AuthReposit
 }
 
 async function requestAuth(input: {
-  path: `/auth/${"login" | "register" | "refresh"}` | `/auth/mobile/${"login" | "refresh" | "logout"}`;
+  path: `/auth/${"login" | "register" | "refresh"}` | `/auth/mobile/${"login" | "register" | "refresh" | "logout"}`;
   body?: unknown;
   repository?: AuthRepositoryService;
   cookie?: string;
@@ -307,8 +307,22 @@ test("mobile login returns both tokens in the body, without origin and without c
   assert.equal(wrong.status, 404);
 });
 
+test("mobile register opens a session with the tokens in the body and validates like the web", async () => {
+  const response = await requestAuth({ path: "/auth/mobile/register" });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(Object.keys(response.body as object).sort(), ["accessToken", "refreshToken"]);
+  assert.deepEqual(response.cookies, []);
+
+  const weak = await requestAuth({
+    path: "/auth/mobile/register",
+    body: { username: "demo", email: "not-an-email", password: "short" },
+  });
+  assert.equal(weak.status, 400);
+});
+
 test("mobile endpoints reject malformed bodies", async () => {
-  for (const path of ["/auth/mobile/login", "/auth/mobile/refresh", "/auth/mobile/logout"] as const) {
+  for (const path of ["/auth/mobile/login", "/auth/mobile/register", "/auth/mobile/refresh", "/auth/mobile/logout"] as const) {
     for (const body of [{}, { email: {}, password: 1, refreshToken: null }]) {
       const response = await requestAuth({ path, body });
       assert.equal(response.status, 400, path);
