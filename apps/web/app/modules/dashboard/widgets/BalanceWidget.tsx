@@ -18,7 +18,7 @@ import { WidgetShell } from "./WidgetShell.js";
 export function BalanceWidget({ dashboard }: DashboardWidgetProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const { filters } = dashboard;
-  const chart = balanceChart(dashboard.balance, filters.range, filters.month);
+  const chart = balanceChart(dashboard.balance, filters);
   const { points } = chart;
   const active = Math.min(picked ?? points.length - 1, points.length - 1);
   const tip = points[active];
@@ -29,7 +29,7 @@ export function BalanceWidget({ dashboard }: DashboardWidgetProps) {
       widget="balance"
       to="/accounts"
       dark
-      aside={
+      aside={filters.custom ? null : (
         <div
           role="group"
           aria-label="Periodo del gráfico"
@@ -47,7 +47,7 @@ export function BalanceWidget({ dashboard }: DashboardWidgetProps) {
             </Link>
           ))}
         </div>
-      }
+      )}
       {...balanceSummary(dashboard)}
     >
       {points.length === 0 ? (

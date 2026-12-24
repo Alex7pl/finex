@@ -77,6 +77,11 @@ test("budget uses exact cents and excludes pending from remaining/progress", () 
 });
 test("budget accepts explicit month and rejects malformed strict inputs", async () => {
   assert.equal((await run(listBudgets({ month: "2026-10" })))._tag, "Right");
+  let asked = "";
+  const spy = { ...repository, list: (_: string, { date }: { date: string }) => ((asked = date), Effect.succeed([row])) };
+  const exact = await run(listBudgets({ date: "2026-10-05" }), spy);
+  assert.equal(asked, "2026-10-05");
+  assert.partialDeepStrictEqual(exact._tag === "Right" && exact.right, { month: "2026-10" });
   for (const limit of [
     0.1,
     "0",
@@ -91,6 +96,7 @@ test("budget accepts explicit month and rejects malformed strict inputs", async 
   }
   for (const query of [
     { month: "2026-13" },
+    { date: "2026-02-30" },
     { month: ["2026-10"] },
     { unknown: true },
   ])

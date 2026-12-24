@@ -16,7 +16,7 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryClient } from "@/data/query";
 import { useSession } from "@/data/session";
-import { dashboardView, firstDashboardView } from "@/features/dashboard/useDashboard";
+import { dashboardView, firstDashboardView, showPeriod } from "@/features/dashboard/useDashboard";
 import { movementFilters } from "@/features/movements/filters";
 import { firstPlanView, planView } from "@/features/plan/plan";
 import { closeSheets, SheetHost } from "@/ui/sheets";
@@ -53,6 +53,7 @@ export default function RootLayout() {
     movementFilters.set(defaultFilters);
     planView.set(firstPlanView);
     dashboardView.set(firstDashboardView);
+    showPeriod({ month: null });
   }, [signedIn]);
 
   if (!ready) return null;

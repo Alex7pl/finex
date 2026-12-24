@@ -1,7 +1,7 @@
 import { cashFlowSummary } from "@finex/shared/dashboard/dashboard.widgets.js";
 import { formatMoney } from "@finex/shared/money.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { monthMovements } from "../dashboard.url.js";
+import { periodMovements } from "../dashboard.url.js";
 import { WidgetEmpty, WidgetShell } from "./WidgetShell.js";
 
 const BAR = 72;
@@ -12,7 +12,7 @@ export function CashFlowWidget({ dashboard }: DashboardWidgetProps) {
   const { split, bars, barsTitle, note, ...figures } = cashFlowSummary(dashboard);
   const lowest = Math.max(0, ...bars.filter((bar) => bar.amount < 0).map((bar) => height(bar.size)));
   return (
-    <WidgetShell widget="cash-flow" to={monthMovements(filters.month, now)} {...figures}>
+    <WidgetShell widget="cash-flow" to={periodMovements(filters, now)} {...figures}>
       {split ? (
         <div className="flex flex-col gap-1.5">
           <div

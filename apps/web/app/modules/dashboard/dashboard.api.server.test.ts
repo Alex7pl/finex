@@ -161,6 +161,9 @@ test("widget failure preserves refreshed cookies and malformed DTOs fail instead
 test("invalid filters fail before network and the address keeps the valid ones", () => {
   for (const query of [
     "?month=bad",
+    "?period=bad",
+    "?period=2026-10-10_2026-10-01",
+    "?period=2026-10-01_2026-10-20",
     "?month=2026-13",
     "?month=2026-11",
     "?range=bad",
@@ -171,6 +174,38 @@ test("invalid filters fail before network and the address keeps the valid ones",
     dashboardHref(dashboardFixture.filters, { month: "2026-09" }),
     "/dashboard?month=2026-09&range=month",
   );
+  const period = "2026-10-03_2026-10-03";
+  const href = dashboardHref(dashboardFixture.filters, { period });
+  assert.equal(href, `/dashboard?period=${period}&range=month`);
+  const filters = dashboardFilters(request(href.slice("/dashboard".length)), now);
+  const custom = { from: "2026-10-03", to: "2026-10-03" };
+  assert.deepEqual(filters, { month: "2026-10", period, custom, range: "month", accountId: "" });
+  assert.equal(dashboardHref(filters, { range: "week" }), `/dashboard?period=${period}&range=week`);
+  assert.equal(dashboardHref(filters, { month: "2026-10" }), "/dashboard?month=2026-10&range=month");
+});
+test("the chosen period is remembered on the device until a month is chosen", async () => {
+  const load = async (query: string, saved = "") => {
+    const result = await createDashboardApi(apiClient().client)(
+      new Request(`https://web.example.com/dashboard${query}`, { headers: { cookie: `accessToken=old; finex_period=${saved}` } }),
+      now,
+    );
+    return {
+      filters: result.data.filters,
+      cookie: result.headers.getSetCookie().find((value) => value.startsWith("finex_period=")),
+    };
+  };
+  const chosen = await load("?period=7d");
+  assert.match(chosen.cookie!, /^finex_period=7d; Path=\/; Max-Age=31536000; HttpOnly; SameSite=Lax$/);
+  const back = await load("", "7d");
+  assert.deepEqual(back.filters.custom, { from: "2026-10-13", to: "2026-10-19" });
+  assert.equal(back.cookie, undefined);
+  const month = await load("?month=2026-09", "7d");
+  assert.equal(month.filters.custom, null);
+  assert.match(month.cookie!, /Max-Age=0/);
+  // What cannot be read any more is dropped, not an error.
+  const broken = await load("", "nope");
+  assert.equal(broken.filters.month, "2026-10");
+  assert.match(broken.cookie!, /Max-Age=0/);
 });
 test("displayed money retains exact cents including negatives and large consolidated balances", () => {
   assert.equal(decimal(cents("0.10") + cents("0.20")), "0.30");

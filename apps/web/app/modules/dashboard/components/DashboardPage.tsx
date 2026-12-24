@@ -2,17 +2,20 @@ import {
   dashboardWidgetIds,
   type DashboardWidgetId,
 } from "@finex/shared/dashboard/dashboard-layout.js";
+import { periodLabel } from "@finex/shared/dashboard/dashboard.range.js";
 import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
 import { widgetCopy } from "@finex/shared/dashboard/dashboard.widgets.js";
-import { madridMonth, monthLabel, shiftMonth } from "@finex/shared/dates.js";
+import { madridDay, madridMonth, monthLabel, shiftMonth } from "@finex/shared/dates.js";
 import {
   ArrowCounterClockwiseIcon,
+  CalendarBlankIcon,
   CaretLeftIcon,
   CaretRightIcon,
   CheckIcon,
   ListIcon,
   PlusIcon,
   SlidersHorizontalIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigation } from "react-router";
@@ -24,6 +27,7 @@ import { DashboardBackdrop } from "./DashboardBackdrop.js";
 import { DashboardSidebar, MobileNavigation } from "./DashboardNavigation.js";
 import { DashboardWidgetGrid } from "./DashboardWidgetGrid.js";
 import { ProfileDialog } from "./ProfileDialog.js";
+import { PeriodDialog } from "./PeriodDialog.js";
 import { WidgetCatalog } from "./WidgetCatalog.js";
 
 const monthStep =
@@ -37,6 +41,8 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
   const navigation = useNavigation();
   const [profileOpen, setProfileOpen] = useState(false);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const closeRange = useCallback(() => setRangeOpen(false), []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -113,24 +119,42 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <nav
-                aria-label="Mes del resumen"
+                aria-label="Periodo del resumen"
                 className="flex min-h-11 items-center border border-[#d3c8b3] bg-ivory-soft"
               >
-                <Link
-                  to={dashboardHref(filters, { month: shiftMonth(filters.month, -1) })}
-                  preventScrollReset
-                  aria-label="Mes anterior"
-                  className={monthStep}
+                {filters.custom ? null : (
+                  <Link
+                    to={dashboardHref(filters, { month: shiftMonth(filters.month, -1) })}
+                    preventScrollReset
+                    aria-label="Mes anterior"
+                    className={monthStep}
+                  >
+                    <CaretLeftIcon size={16} aria-hidden="true" />
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRangeOpen(true)}
+                  title="Elegir fechas"
+                  className="flex min-h-11 min-w-[132px] items-center justify-center gap-2 px-3 text-sm font-medium transition-colors duration-500 hover:text-petrol focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-deep"
                 >
-                  <CaretLeftIcon size={16} aria-hidden="true" />
-                </Link>
-                <p
-                  aria-live="polite"
-                  className="min-w-[132px] px-1 text-center text-sm font-medium first-letter:uppercase"
-                >
-                  {monthLabel(filters.month)}
-                </p>
-                {isCurrentMonth ? (
+                  <CalendarBlankIcon size={16} aria-hidden="true" />
+                  <span aria-live="polite" className="inline-block first-letter:uppercase">
+                    {periodLabel(filters) ?? monthLabel(filters.month)}
+                  </span>
+                  <span className="sr-only">. Elegir fechas</span>
+                </button>
+                {filters.custom ? (
+                  <Link
+                    to={dashboardHref(filters, { month: filters.month })}
+                    preventScrollReset
+                    aria-label="Volver a ver por meses"
+                    title="Volver a ver por meses"
+                    className={monthStep}
+                  >
+                    <XIcon size={16} aria-hidden="true" />
+                  </Link>
+                ) : isCurrentMonth ? (
                   <span className={`${monthStep} opacity-30`}>
                     <CaretRightIcon size={16} aria-hidden="true" />
                   </span>
@@ -237,6 +261,9 @@ export function DashboardPage({ dashboard }: { dashboard: DashboardData }) {
       ) : null}
       {profileOpen ? (
         <ProfileDialog user={dashboard.user} onClose={closeProfile} />
+      ) : null}
+      {rangeOpen ? (
+        <PeriodDialog filters={filters} today={madridDay(new Date(dashboard.now))} onClose={closeRange} />
       ) : null}
       <WidgetCatalog
         open={catalogOpen}

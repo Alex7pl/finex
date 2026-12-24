@@ -10,7 +10,12 @@ export const positiveMoney = nonNegativeMoney.pipe(
   z.string().refine((value) => cents(value) > 0n, "Must be positive"),
 );
 export const monthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
+export const daySchema = z.iso
+  .date()
+  .refine((value) => value >= "1970-01-01", "Must be 1970 or later");
 export const listQuery = z.strictObject({
+  /** The exact day whose period is shown, instead of a month. */
+  date: daySchema.optional(),
   month: monthSchema.optional(),
   accountId: z.uuid().optional(),
   direction: z.enum(["spending", "saving"]).optional(),

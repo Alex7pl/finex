@@ -1,24 +1,58 @@
 import { HistoryBalance } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { dashboardPaths } from "@finex/shared/dashboard/dashboard.paths.js";
+import { resolvePeriod } from "@finex/shared/dashboard/dashboard.range.js";
 import type { DashboardData, DashboardRange } from "@finex/shared/dashboard/dashboard.types.js";
-import { dayEnd, madridMonth } from "@finex/shared/dates.js";
+import { dayEnd, madridDay, madridMonth } from "@finex/shared/dates.js";
 import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
+import * as SecureStore from "expo-secure-store";
 import { useRef } from "react";
 import { useAccounts, useSources, useUser } from "@/data/queries";
 import { useApi } from "@/data/query";
 import { createStore } from "@/store";
 
-/** Without a month, the current one. */
-export const firstDashboardView: { month: string | null; range: DashboardRange } = { month: null, range: "month" };
+const KEY = "dashboard-period";
+interface DashboardView {
+  /** Without a month, the current one. */
+  month: string | null;
+  /** A shortcut or chosen dates, over the month. The only part remembered on this phone. */
+  period: string | null;
+  range: DashboardRange;
+}
+export const firstDashboardView: DashboardView = {
+  month: null,
+  period: null,
+  range: "month",
+};
 /** What the summary is showing. */
-export const dashboardView = createStore(firstDashboardView);
+export const dashboardView = createStore<DashboardView>({ ...firstDashboardView, period: savedPeriod() });
+
+function savedPeriod() {
+  try {
+    return SecureStore.getItem(KEY) || null;
+  } catch {
+    return null;
+  }
+}
+/** Going through the months forgets the chosen period: next time starts at the current month. */
+export function showPeriod(change: { period: string } | { month: string | null }) {
+  const view = { ...dashboardView.get(), month: null, period: null, ...change };
+  dashboardView.set(view);
+  SecureStore.setItem(KEY, view.period ?? "");
+}
 
 /** Everything the summary needs, once it is all there. While another month comes, the last one stays. */
 export function useDashboard() {
   const view = dashboardView.use();
   const now = new Date();
-  const filters = { month: view.month ?? madridMonth(now), range: view.range, accountId: "" };
+  const resolved = view.period ? resolvePeriod(view.period, madridDay(now)) : null;
+  const filters = {
+    month: resolved?.month ?? view.month ?? madridMonth(now),
+    period: resolved && view.period,
+    custom: resolved?.custom,
+    range: view.range,
+    accountId: "",
+  };
   // Up to the end of today, not to this instant: that would be another request on every render.
   const paths = dashboardPaths(filters, dayEnd(now));
   const user = useUser();
@@ -55,5 +89,5 @@ export function useDashboard() {
     last.current = current;
   }
   const failed = !current && queries.some((query) => query.isError);
-  return { month: filters.month, data: failed ? null : last.current, loading: !current, queries };
+  return { filters, data: failed ? null : last.current, loading: !current, queries };
 }
