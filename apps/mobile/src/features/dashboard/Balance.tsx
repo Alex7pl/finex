@@ -15,8 +15,8 @@ import { dashboardView } from "./useDashboard";
 
 /** The only block over night: how much money there is and how it got there. */
 export function Balance({ data }: { data: DashboardData }) {
-  const { range, month } = data.filters;
-  const chart = balanceChart(data.balance, range, month);
+  const { range, month, custom } = data.filters;
+  const chart = balanceChart(data.balance, data.filters);
   const { label, big, line, stats } = balanceSummary(data);
   const { title, empty } = widgetCopy.balance;
   return (
@@ -31,17 +31,19 @@ export function Balance({ data }: { data: DashboardData }) {
         <Txt size={13} color={color.gold} style={{ marginTop: 6 }}>{line}</Txt>
       </View>
       {stats ? <Stats light items={stats} size={23} style={{ marginTop: 18 }} /> : null}
-      <Segmented
-        dark
-        label="Periodo del gráfico"
-        options={balanceRanges}
-        value={range}
-        onChange={(next) => dashboardView.set({ ...dashboardView.get(), range: next })}
-        style={{ marginTop: 20, marginBottom: 10 }}
-      />
+      {custom ? <View style={{ height: 24 }} /> : (
+        <Segmented
+          dark
+          label="Periodo del gráfico"
+          options={balanceRanges}
+          value={range}
+          onChange={(next) => dashboardView.set({ ...dashboardView.get(), range: next })}
+          style={{ marginTop: 20, marginBottom: 10 }}
+        />
+      )}
       <LineChart
         // The point being read belongs to this period.
-        key={`${month} ${range}`}
+        key={custom ? `${custom.from} ${custom.to}` : `${month} ${range}`}
         dark
         label="Cómo ha cambiado tu saldo"
         height={180}

@@ -1,5 +1,6 @@
 import type { HistoryBalance } from "./accounts/accounts.schema.js";
-import type { DashboardRange } from "./dashboard/dashboard.types.js";
+import { rangeInterval } from "./dashboard/dashboard.range.js";
+import type { DashboardFilters } from "./dashboard/dashboard.types.js";
 import { chartScale } from "./dashboard/dashboard.metrics.js";
 import { daysInMonth } from "./dates.js";
 import { cents } from "./money.js";
@@ -68,19 +69,24 @@ const dayLabel = format({ day: "numeric", month: "short" });
 const monthLabel = format({ month: "short", year: "numeric" });
 
 /** The money available along the chosen range. */
-export function balanceChart(balance: HistoryBalance, range: DashboardRange, month: string) {
+export function balanceChart(
+  balance: HistoryBalance,
+  { month, custom, range }: Pick<DashboardFilters, "month" | "custom" | "range">,
+) {
+  const wholeMonth = !custom && range === "month";
+  const byMonth = custom ? rangeInterval(custom) === "month" : range === "year";
   const { history } = balance;
   const initial = Number(cents(balance.initial_balance));
   const values = history.map((point) => Number(cents(point.acumulated_balance)));
   // The month is drawn whole: the days to come stay blank.
-  const domain = Math.max(1, range === "month" ? daysInMonth(month) - 1 : history.length - 1);
+  const domain = Math.max(1, wholeMonth ? daysInMonth(month) - 1 : history.length - 1);
   const scale = chartScale(Math.min(initial, ...values), Math.max(initial, ...values));
   const sy = (value: number) => round(100 - ((value - scale.low) / (scale.high - scale.low)) * 100);
   const points = history.map((point, index) => ({
-    x: round(((range === "month" ? Number(point.date.slice(8, 10)) - 1 : index) / domain) * 100),
+    x: round(((wholeMonth ? Number(point.date.slice(8, 10)) - 1 : index) / domain) * 100),
     y: sy(values[index]!),
     value: values[index]!,
-    label: (range === "year" ? monthLabel : dayLabel).format(
+    label: (byMonth ? monthLabel : dayLabel).format(
       new Date(`${point.date.slice(0, 10)}T12:00:00Z`),
     ),
   }));

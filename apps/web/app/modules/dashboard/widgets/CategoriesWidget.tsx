@@ -1,7 +1,7 @@
 import { categoriesSummary } from "@finex/shared/dashboard/dashboard.widgets.js";
 import { Link } from "react-router";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { monthMovements } from "../dashboard.url.js";
+import { periodMovements } from "../dashboard.url.js";
 import { WidgetEmpty, WidgetShell } from "./WidgetShell.js";
 
 /* En qué se va el dinero del mes, con las barras de cada categoría. */
@@ -9,7 +9,7 @@ export function CategoriesWidget({ dashboard }: DashboardWidgetProps) {
   const { filters, now } = dashboard;
   const shell = {
     widget: "categories",
-    to: monthMovements(filters.month, now, { kind: "expense" }),
+    to: periodMovements(filters, now, { kind: "expense" }),
   } as const;
   const summary = categoriesSummary(dashboard);
   if (!summary)
@@ -26,7 +26,7 @@ export function CategoriesWidget({ dashboard }: DashboardWidgetProps) {
         {rows.map((row) => (
           <li key={row.id ?? "none"} className="border-b border-stone-line last:border-0">
             <Link
-              to={monthMovements(filters.month, now, {
+              to={periodMovements(filters, now, {
                 kind: "expense",
                 category: row.id,
               })}

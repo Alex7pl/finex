@@ -12,6 +12,7 @@ import {
   currentDate,
   currentMonth,
   dayIn,
+  daySchema,
   historyQuery,
   invalid,
   listQuery,
@@ -19,16 +20,13 @@ import {
   parse,
   positiveMoney,
 } from "./planning.validation.js";
-const anchor = z.iso
-  .date()
-  .refine((value) => value >= "1970-01-01", "Must be 1970 or later");
 const input = z.strictObject({
   name,
   direction: z.enum(["spending", "saving"]).default("spending"),
   limit: positiveMoney,
   period: z.enum(["monthly", "quarterly", "yearly"]).nullable().default(null),
   // Without it, the default of the table: calendar periods.
-  period_anchor: anchor.optional(),
+  period_anchor: daySchema.optional(),
 });
 const patch = z
   .strictObject({
@@ -36,7 +34,7 @@ const patch = z
     direction: z.enum(["spending", "saving"]),
     limit: positiveMoney,
     period: z.enum(["monthly", "quarterly", "yearly"]).nullable(),
-    period_anchor: anchor,
+    period_anchor: daySchema,
   })
   .partial()
   .refine((x) => Object.keys(x).length > 0, "Empty update");
@@ -76,11 +74,12 @@ export function listBudgets(raw: unknown, rawId?: unknown) {
     const repo = yield* BudgetRepository;
     const query = yield* parse(listQuery, raw);
     const id = rawId === undefined ? undefined : yield* parse(z.uuid(), rawId);
-    const month = query.month ?? currentMonth();
+    const date = query.date ?? dayIn(query.month ?? currentMonth());
+    const month = date.slice(0, 7);
     if (query.accountId && !(yield* repo.ownsAccount(user.id, query.accountId)))
       return yield* Effect.fail(invalid("Unknown account"));
     const rows = yield* repo.list(user.id, {
-      date: dayIn(month),
+      date,
       accountId: query.accountId,
       direction: query.direction,
       id,

@@ -9,6 +9,7 @@ import { sourcesCopy } from "../sources/sources.copy.js";
 import { matchesStatus, monthName, sourceCard, sourcesSummary } from "../sources/sources.metrics.js";
 import type { DashboardWidgetId } from "./dashboard-layout.js";
 import { categoryRanking, elapsedDays, owedTotal } from "./dashboard.metrics.js";
+import { periodText, rangeDays } from "./dashboard.range.js";
 import type { DashboardData } from "./dashboard.types.js";
 
 /* Lo que dice cada widget del resumen. Todos tienen la misma forma: una etiqueta, una cifra, una
@@ -24,7 +25,7 @@ export const widgetCopy: Record<
     empty: "Aún no hay saldo que dibujar en este periodo.",
   },
   "cash-flow": {
-    title: "Balance del mes",
+    title: "Balance del periodo",
     description: "Ingresos, gastos y neto de los últimos seis meses.",
     door: "Ver movimientos",
     empty: "Sin ingresos ni gastos completados en este periodo.",
@@ -61,15 +62,15 @@ export const widgetCopy: Record<
   },
   categories: {
     title: "Gasto por categoría",
-    description: "En qué se va el dinero del mes.",
+    description: "En qué se va el dinero del periodo.",
     door: "Ver gastos",
-    empty: "Sin gastos completados en este mes.",
+    empty: "Sin gastos completados en este periodo.",
   },
   transactions: {
     title: "Últimos movimientos",
-    description: "Los cinco más recientes del mes.",
+    description: "Los cinco más recientes del periodo.",
     door: "Ver todos",
-    empty: "No hay movimientos en este mes.",
+    empty: "No hay movimientos en este periodo.",
   },
 };
 
@@ -118,14 +119,23 @@ export function cashFlowSummary({
     month: point.date.slice(0, 7),
     amount: Number(cents(point.change)),
   }));
-  const previous = history.at(-2);
+  const { custom } = filters;
+  const days = custom ? rangeDays(custom) : 0;
+  const last = history.at(-2);
+  // Chosen dates compare with as many days right before them.
+  const previous = custom
+    ? {
+        amount: Number(cents(monthly.last_period_balance)),
+        when: days === 1 ? "el día anterior" : `en los ${days} días anteriores`,
+      }
+    : last && { amount: last.amount, when: `en ${monthName(last.month)}` };
   const tallest = Math.max(1, ...history.map((bar) => Math.abs(bar.amount)));
   const spent = income > 0 ? Math.round((expenses / income) * 1000) / 10 : null;
   return {
-    label: `Neto de ${monthName(filters.month)}`,
+    label: custom ? `Neto ${periodText(filters).replace(/^el /, "del ")}` : `Neto de ${monthName(filters.month)}`,
     big: `${net > 0 ? "+" : ""}${eur(net)}`,
     line: previous
-      ? `${eur(Math.abs(net - previous.amount))} ${net >= previous.amount ? "más" : "menos"} que en ${monthName(previous.month)}`
+      ? `${eur(Math.abs(net - previous.amount))} ${net >= previous.amount ? "más" : "menos"} que ${previous.when}`
       : undefined,
     alert: net < 0,
     stats: [
@@ -151,7 +161,7 @@ export function cashFlowSummary({
       text: euros(bar.amount),
       /** Altura de 0 a 1 sobre la mayor. */
       size: Math.abs(bar.amount) / tallest,
-      current: bar.month === filters.month,
+      current: !custom && bar.month === filters.month,
     })),
     note: "Solo movimientos completados. Transferencias excluidas.",
   };
@@ -167,9 +177,11 @@ export function categoriesSummary({
   const ranking = categoryRanking(monthly.expenses_by_category);
   const top = ranking.rows[0];
   if (!top) return null;
-  const days = elapsedDays(filters.month, madridDay(new Date(now)));
+  const days = filters.custom
+    ? rangeDays(filters.custom)
+    : elapsedDays(filters.month, madridDay(new Date(now)));
   return {
-    label: `Gastado en ${monthName(filters.month)}`,
+    label: `Gastado ${periodText(filters)}`,
     big: formatMoney(monthly.expenses),
     line: `El ${percent(top.share)} ${top.name ? `se va en ${top.name}` : "está sin categoría"}`,
     stats: [
@@ -283,9 +295,10 @@ export function transactionsSummary({
 }: Pick<DashboardData, "transactions" | "filters">) {
   if (!transactions.items.length) return null;
   const { counts } = transactions.summary;
+  const when = periodText(filters);
   const rest = transactions.total - transactions.items.length;
   return {
-    label: `En ${monthName(filters.month)}`,
+    label: when[0]!.toUpperCase() + when.slice(1),
     big:
       transactions.total === 1
         ? "1 movimiento"

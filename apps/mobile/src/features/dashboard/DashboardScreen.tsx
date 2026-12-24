@@ -1,5 +1,6 @@
 import type { DashboardWidgetId } from "@finex/shared/dashboard/dashboard-layout.js";
-import type { DashboardData } from "@finex/shared/dashboard/dashboard.types.js";
+import { periodLabel } from "@finex/shared/dashboard/dashboard.range.js";
+import type { DashboardData, DashboardFilters } from "@finex/shared/dashboard/dashboard.types.js";
 import { madridMonth, monthLabel, shiftMonth } from "@finex/shared/dates.js";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
@@ -9,13 +10,15 @@ import { Icon } from "@/ui/Icon";
 import { Empty } from "@/ui/List";
 import { Loading } from "@/ui/Loading";
 import { Screen, ScreenTitle } from "@/ui/Screen";
+import { openSheet } from "@/ui/sheets";
 import { Tap } from "@/ui/Tap";
 import { color, gutter, target } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
 import { Balance } from "./Balance";
 import { rowsOf } from "./grid";
 import { isHalf, useLayout } from "./layout";
-import { dashboardView, useDashboard } from "./useDashboard";
+import { PeriodSheet } from "./PeriodSheet";
+import { showPeriod, useDashboard } from "./useDashboard";
 import { FullWidget, HalfWidget } from "./WidgetCard";
 
 const longDay = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Madrid" });
@@ -24,7 +27,7 @@ const arrange = () => router.push("/arrange");
 
 export function DashboardScreen() {
   const layout = useLayout();
-  const { month, data, loading, queries } = useDashboard();
+  const { filters, data, loading, queries } = useDashboard();
   const hold = useLongPressGesture({ runOnJS: true, minDuration: 450, onActivate: arrange });
   const today = capital(longDay.format(new Date()));
   if (!data) {
@@ -52,7 +55,7 @@ export function DashboardScreen() {
       }
     >
       <ScreenTitle em={data.user.username} sub="Aquí tienes una vista clara de cómo va tu dinero.">Hola,</ScreenTitle>
-      <MonthStepper month={month} />
+      <PeriodPicker filters={filters} />
       {layout.order.length ? (
         <GestureDetector gesture={hold}>
           <View style={[styles.rows, loading && { opacity: 0.5 }]}>
@@ -77,20 +80,38 @@ function Widget({ id, half, data }: { id: DashboardWidgetId; half: boolean; data
   return half ? <HalfWidget id={id} data={data} /> : <FullWidget id={id} data={data} />;
 }
 
-/** The future has no summary: the current month is the last one. */
-function MonthStepper({ month }: { month: string }) {
+/** A month, with its arrows, or the dates chosen by hand. The future has no summary: the current month is the last one. */
+function PeriodPicker({ filters }: { filters: DashboardFilters }) {
+  const { month, custom } = filters;
   const current = madridMonth(new Date());
   const go = (offset: number) => {
     const next = shiftMonth(month, offset);
-    dashboardView.set({ ...dashboardView.get(), month: next === current ? null : next });
+    showPeriod({ month: next === current ? null : next });
   };
   const last = month >= current;
+  const choose = (label: string) => (
+    <Tap onPress={() => openSheet(<PeriodSheet filters={filters} />)} accessibilityHint="Elegir fechas" style={styles.choose}>
+      <Icon name="CalendarBlank" size={18} />
+      <Txt font="medium" accessibilityLiveRegion="polite">{label}</Txt>
+    </Tap>
+  );
+  if (custom) {
+    return (
+      <View style={styles.month}>
+        <View style={styles.step} />
+        {choose(periodLabel(filters)!)}
+        <Tap onPress={() => showPeriod({ month: month === madridMonth(new Date()) ? null : month })} accessibilityLabel="Volver a ver por meses" style={styles.step}>
+          <Icon name="X" size={18} />
+        </Tap>
+      </View>
+    );
+  }
   return (
     <View style={styles.month}>
       <Tap onPress={() => go(-1)} accessibilityLabel="Mes anterior" style={styles.step}>
         <Icon name="CaretLeft" size={18} />
       </Tap>
-      <Txt font="medium" accessibilityLiveRegion="polite">{capital(monthLabel(month))}</Txt>
+      {choose(capital(monthLabel(month)))}
       <Tap onPress={() => go(1)} disabled={last} accessibilityLabel="Mes siguiente" accessibilityState={{ disabled: last }} style={[styles.step, last && { opacity: 0.3 }]}>
         <Icon name="CaretRight" size={18} />
       </Tap>
@@ -110,6 +131,7 @@ const styles = StyleSheet.create({
     borderColor: color.stoneStrong,
     backgroundColor: color.surface,
   },
+  choose: { flex: 1, minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   step: { width: 52, height: 46, alignItems: "center", justifyContent: "center" },
   // The lines between the widgets are the background showing through the gaps.
   rows: { gap: 1, paddingVertical: 1, backgroundColor: color.cardLine },

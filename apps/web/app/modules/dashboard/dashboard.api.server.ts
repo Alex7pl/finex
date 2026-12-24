@@ -4,8 +4,9 @@ import {
 } from "@finex/shared/accounts/accounts.schema.js";
 import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { dashboardPaths } from "@finex/shared/dashboard/dashboard.paths.js";
+import { resolvePeriod } from "@finex/shared/dashboard/dashboard.range.js";
 import type { DashboardData, DashboardFilters } from "@finex/shared/dashboard/dashboard.types.js";
-import { madridMonth } from "@finex/shared/dates.js";
+import { madridDay, madridMonth } from "@finex/shared/dates.js";
 import { SourceList } from "@finex/shared/ledger/ledger.schema.js";
 import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { UserProfile } from "@finex/shared/users/users.schema.js";
@@ -17,15 +18,32 @@ import {
   type ServerHttpClient,
 } from "@/libs/http.server.js";
 
+/* The last period chosen on this device. A cookie, not localStorage: the server needs it to load
+   the right figures the first time. */
+const PERIOD_COOKIE = "finex_period";
+const savedPeriod = (request: Request) =>
+  /(?:^|;\s*)finex_period=([\w-]+)/.exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
+const periodCookie = (period: string | null | undefined) =>
+  `${PERIOD_COOKIE}=${period ?? ""}; Path=/; Max-Age=${period ? 31_536_000 : 0}; HttpOnly; SameSite=Lax`;
+
 export function dashboardFilters(
   request: Request,
   now: Date,
 ): DashboardFilters {
   const params = new URL(request.url).searchParams;
-  const month = params.get("month") ?? madridMonth(now);
+  const today = madridDay(now);
+  // Without a period in the address, the remembered one; if it no longer makes sense, this month.
+  const saved = params.has("month") ? null : savedPeriod(request);
+  const asked = params.get("period");
+  const remembered = saved && resolvePeriod(saved, today) ? saved : null;
+  const period = params.has("month") ? null : (asked ?? remembered);
+  const resolved = period === null ? null : resolvePeriod(period, today);
+  const custom = resolved?.custom ?? null;
+  const month = resolved?.month ?? params.get("month") ?? madridMonth(now);
   const range = params.get("range") ?? "month";
   const accountId = params.get("accountId") ?? "";
   if (
+    (period !== null && !resolved) ||
     !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ||
     month > madridMonth(now) ||
     !["week", "month", "year"].includes(range) ||
@@ -35,6 +53,8 @@ export function dashboardFilters(
   }
   return {
     month,
+    period,
+    custom,
     range: range as DashboardFilters["range"],
     accountId,
   };
@@ -113,6 +133,9 @@ export function createDashboardApi(client: ServerHttpClient) {
         incomes,
         debts,
       ] = await Promise.all(calls);
+      // Going through the months forgets the chosen period: next time starts at the current month.
+      if ((filters.period ?? null) !== savedPeriod(request))
+        headers.append("set-cookie", periodCookie(filters.period));
       return {
         data: {
           user,

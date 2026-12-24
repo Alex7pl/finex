@@ -32,11 +32,11 @@ test("the curve of a debt goes from its start to its projected end", () => {
 });
 
 test("the month of the balance is drawn whole and an empty one draws nothing", () => {
-  const chart = balanceChart(dashboardFixture.balance, "month", "2026-10");
+  const chart = balanceChart(dashboardFixture.balance, { range: "month", month: "2026-10" });
   assert.equal(chart.points[0]?.x, 60);
   assert.equal(chart.points[0]?.label, "19 oct");
   assert.equal(chart.axis.length, 1);
   assert.ok(chart.ticks.every((tick) => inBox(tick.y)));
-  const empty = balanceChart({ ...dashboardFixture.balance, history: [] }, "month", "2026-10");
+  const empty = balanceChart({ ...dashboardFixture.balance, history: [] }, { range: "month", month: "2026-10" });
   assert.deepEqual([empty.points, empty.axis, empty.area], [[], [], ""]);
 });

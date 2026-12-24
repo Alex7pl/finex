@@ -19,7 +19,7 @@ personalización de tamaño, orden y visibilidad de los demás widgets.
 
 ## Filtros y periodos
 
-`month=YYYY-MM`, `accountId`, `search`, `page` y `range=week|month|year` viven en
+`month=YYYY-MM` (o `period`, un atajo como `7d` o dos días `2026-10-03_2026-10-14`, de uno a 366 y hasta hoy; se recuerda en la cookie `finex_period`, y elegir un mes la borra), `accountId`, `search`, `page` y `range=week|month|year` viven en
 la URL. La búsqueda solo afecta al listado de movimientos; la cuenta afecta al
 saldo del periodo, al consumo de presupuestos, a los movimientos y a los
 objetivos. La lista de cuentas muestra siempre todos los saldos actuales.

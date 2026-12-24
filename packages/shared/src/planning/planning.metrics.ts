@@ -3,6 +3,7 @@ import type {
   BudgetHistory,
 } from "../budgets/budgets.schema.js";
 import { segmentColor } from "../charts.js";
+import { daysBetween } from "../dates.js";
 import { cents, decimal, formatMoney } from "../money.js";
 import { planningCopy } from "./planning.copy.js";
 
@@ -22,9 +23,6 @@ const plural = (count: number, one: string, many: string) =>
 
 const DAY = 86_400_000;
 const utc = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
-/** Días de calendario entre dos fechas `YYYY-MM-DD`, sin horas ni husos. */
-const daysBetween = (from: string, to: string) =>
-  Math.round((utc(to) - utc(from)) / DAY);
 const monthIndex = (month: string) =>
   Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
 const format = (options: Intl.DateTimeFormatOptions) =>

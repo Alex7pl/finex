@@ -2,14 +2,14 @@ import { transactionsSummary } from "@finex/shared/dashboard/dashboard.widgets.j
 import { groupByDay } from "@finex/shared/movements/movements.format.js";
 import { MovementRow } from "../../movements/components/MovementList.js";
 import type { DashboardWidgetProps } from "../dashboard.types.js";
-import { monthMovements } from "../dashboard.url.js";
+import { periodMovements } from "../dashboard.url.js";
 import { WidgetEmpty, WidgetShell } from "./WidgetShell.js";
 
 /* Lo último que ha pasado, con la misma fila que la página de Movimientos. Buscar,
    filtrar y abrir el detalle se hacen allí. */
 export function TransactionsWidget({ dashboard }: DashboardWidgetProps) {
   const { transactions, filters, now } = dashboard;
-  const shell = { widget: "transactions", to: monthMovements(filters.month, now) } as const;
+  const shell = { widget: "transactions", to: periodMovements(filters, now) } as const;
   const summary = transactionsSummary(dashboard);
   if (!summary)
     return (
@@ -31,7 +31,7 @@ export function TransactionsWidget({ dashboard }: DashboardWidgetProps) {
               <MovementRow
                 key={transaction.id}
                 transaction={transaction}
-                to={monthMovements(filters.month, now, { movement: transaction.id })}
+                to={periodMovements(filters, now, { movement: transaction.id })}
               />
             ))}
           </ul>

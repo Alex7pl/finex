@@ -33,11 +33,18 @@ export function monthStart(month: string, offset = 0) {
   const [year, number] = numbers(month);
   return midnight(year, number + offset, 1);
 }
-/** The instant the day of `date` ends in Madrid. */
-export function dayEnd(date: Date) {
-  const [year, month, day] = numbers(madridDay(date));
-  return midnight(year, month, day + 1);
+/** The instant a day (`YYYY-MM-DD`) starts in Madrid, `offset` days away. */
+export function dayStart(date: string, offset = 0) {
+  const [year, month, day] = numbers(date);
+  return midnight(year, month, day + offset);
 }
+/** The instant the day of `date` ends in Madrid. */
+export const dayEnd = (date: Date) => dayStart(madridDay(date), 1);
+
+const utcDay = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
+/** Calendar days between two dates, without hours or zones. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((utcDay(to) - utcDay(from)) / 86_400_000);
 
 const longMonthYear = new Intl.DateTimeFormat("es-ES", {
   month: "long",

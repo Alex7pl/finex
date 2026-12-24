@@ -57,9 +57,9 @@ interface Widget {
   view: (data: DashboardData) => WidgetView | null;
 }
 
-/** The Movements tab only knows "this month": any other one opens the whole list. */
-const openMonth = ({ filters: { month } }: DashboardData, filters: Partial<MovementFilters> = {}) =>
-  openMovements({ period: month === madridMonth(new Date()) ? "month" : "all", ...filters });
+/** The Movements tab only knows "this month": any other period opens the whole list. */
+const openMonth = ({ filters: { month, custom } }: DashboardData, filters: Partial<MovementFilters> = {}) =>
+  openMovements({ period: !custom && month === madridMonth(new Date()) ? "month" : "all", ...filters });
 
 const More = ({ children }: { children: string }) => (
   <Txt size={12} color={color.petrol} style={{ paddingTop: 12 }}>{children}</Txt>
