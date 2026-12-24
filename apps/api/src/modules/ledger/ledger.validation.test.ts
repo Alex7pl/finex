@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { debtInput, debtPatch, incomePatch, movementInput, accrualInput, createMovementInput, transferInput } from "./ledger.validation.js";
+import { debtInput, debtPatch, incomePatch, movementInput, accrualInput, createMovementInput, incomePlanInput, transferInput } from "./ledger.validation.js";
 const account = "00000000-0000-4000-8000-000000000001";
 test("movement writes require exact positive allocations and reject source forgery and removed types", () => {
   const base = { type: "income", amount: "0.30", splits: [{ account_id: account, amount: "0.10" }, { account_id: account, amount: "0.20" }] };
@@ -14,21 +14,35 @@ test("movement writes require exact positive allocations and reject source forge
     assert.equal(movementInput.safeParse({ ...base, ...change }).success, false);
   }
 });
-test("transfers require one origin, distinct destinations adding up to the amount, and no category or state", () => {
+test("transfers require one origin, other destinations adding up to the amount, and no category", () => {
   const other = "00000000-0000-4000-8000-000000000002", third = "00000000-0000-4000-8000-000000000003";
   const base = { type: "transfer", amount: "25.50", from_account_id: account, splits: [{ account_id: other, amount: "25.50" }] };
   assert.deepEqual(createMovementInput.parse(base), { ...base, description: null,
     splits: [{ account_id: other, amount: "25.50", budget_id: null, state: "Completed" }] });
+  // Two lines on one account, each for a different goal, and still to be made.
+  assert.equal(transferInput.safeParse({ ...base, splits: [{ account_id: other, amount: "20", budget_id: third, state: "Pending" }, { account_id: other, amount: "5.50", state: "Pending" }] }).success, true);
   assert.equal(transferInput.safeParse({ ...base, splits: [{ account_id: other, amount: "20", budget_id: third }, { account_id: third, amount: "5.50" }] }).success, true);
   assert.equal(createMovementInput.parse({ type: "expense", amount: "1", splits: [{ account_id: account, amount: "1" }] }).type, "expense");
   for (const change of [ { splits: [{ account_id: account, amount: "25.50" }] }, { amount: "0" }, { amount: "-1" }, { amount: "1.001" },
     { category_id: null }, { category_id: account }, { splits: [] }, { state: "Pending" }, { from: account },
     { from_account_id: "not-a-uuid" }, { to_account_id: other }, { splits: undefined },
-    { splits: [{ account_id: other, amount: "25.50", state: "Pending" }] },
-    { splits: [{ account_id: other, amount: "20" }, { account_id: other, amount: "5.50" }] },
+    { splits: [{ account_id: other, amount: "25.50", state: "Mixed" }] },
     { splits: [{ account_id: other, amount: "20" }, { account_id: third, amount: "5" }] } ]) {
     assert.equal(transferInput.safeParse({ ...base, ...change }).success, false);
     assert.equal(createMovementInput.safeParse({ ...base, ...change }).success, false);
+  }
+});
+test("a plan names each account, goal and budget once, and its goals fit in their transfer", () => {
+  const [other, trip, house, food] = [2, 3, 4, 5].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+  const goal = (budget_id: string | undefined, amount: string) => ({ budget_id, amount });
+  const plan = { amount: null, stay: [goal(trip, "10")], transfers: [{ account_id: other, amount: "100", goals: [goal(house, "100.00")] }], budgets: [goal(food, "0")] };
+  assert.deepEqual(incomePlanInput.parse(plan), plan);
+  // More than what arrives is a plan that still has to be reduced, not a mistake.
+  assert.equal(incomePlanInput.safeParse({ ...plan, amount: "1" }).success, true);
+  for (const change of [{ amount: "0" }, { amount: undefined }, { stay: [goal(trip, "-1")] }, { stay: [goal(house, "1")] }, { budgets: [goal(trip, "1")] },
+    { transfers: [...plan.transfers, { account_id: other, amount: "1", goals: [] }] },
+    { transfers: [{ account_id: other, amount: "99.99", goals: [goal(house, "100")] }] }]) {
+    assert.equal(incomePlanInput.safeParse({ ...plan, ...change }).success, false);
   }
 });
 test("sources and accruals accept unlimited debts and variable amounts without scheduling metadata", () => {

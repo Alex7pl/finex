@@ -19,6 +19,8 @@ function fakeClient(paths: string[]) {
     if (path.startsWith("/incomes?")) return { data: { items: incomes }, headers: new Headers() };
     if (path.startsWith("/debts?")) return { data: { items: debts }, headers: new Headers() };
     if (path === "/accounts") return { data: dashboardFixture.accounts, headers: new Headers() };
+    if (path === "/budgets")
+      return { data: { items: dashboardFixture.budgets, month: "2026-12" }, headers: new Headers() };
     if (path === "/categories") return { data: [], headers: new Headers() };
     const history = /^\/(?:incomes|debts)\/(.+)\/history$/.exec(path);
     if (history)
@@ -50,11 +52,13 @@ test("sources BFF loads one kind for the current month, the other for the cross 
   for (const path of ["/incomes?month=2026-12", "/debts?month=2026-12", `/incomes/${salary.id}/history`,
     `/transactions?incomeId=${salary.id}&limit=6`])
     assert.ok(paths.includes(path), path);
+  assert.equal(data.budgets.length, dashboardFixture.budgets.length);
   assert.match(headers.getSetCookie().join(), /accessToken=fresh/);
 
   const page = await load(`/debts?selected=${mortgage.id}`, "debt");
   assert.deepEqual(page.data.items.map((item) => item.name), debts.map((item) => item.name));
   assert.equal(page.data.selected, mortgage.id);
+  assert.ok(!page.paths.includes("/budgets"));
   assert.ok(page.paths.includes(`/transactions?debtId=${mortgage.id}&limit=6`));
 });
 

@@ -4,7 +4,6 @@ import { decimal, formatMoney } from "@finex/shared/money.js";
 import {
   addLine,
   budgetsFor,
-  canAddLine,
   changeFrom,
   changeType,
   draftFrom,
@@ -245,17 +244,15 @@ export function MovementDialog({
                       ))}
                     </select>
                   </label>
-                  {isTransfer ? null : (
-                    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-ink">
-                      <input
-                        type="checkbox"
-                        checked={line.pending}
-                        onChange={(event) => updateLine(index, { pending: event.target.checked })}
-                        className="size-[18px] accent-primary"
-                      />
-                      Pendiente
-                    </label>
-                  )}
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-ink">
+                    <input
+                      type="checkbox"
+                      checked={line.pending}
+                      onChange={(event) => updateLine(index, { pending: event.target.checked })}
+                      className="size-[18px] accent-primary"
+                    />
+                    Pendiente
+                  </label>
                   {draft.lines.length > 1 ? (
                     <button
                       type="button"
@@ -275,7 +272,6 @@ export function MovementDialog({
               <button
                 type="button"
                 onClick={() => setDraft(addLine(draft, accounts))}
-                disabled={!canAddLine(draft, accounts)}
                 className="action-secondary flex min-h-[42px] items-center gap-2 rounded-control px-3.5 text-[13px] font-medium disabled:opacity-50"
               >
                 <PlusIcon aria-hidden="true" size={16} />

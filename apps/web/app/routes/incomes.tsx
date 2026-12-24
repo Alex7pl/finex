@@ -1,4 +1,4 @@
-import { sourcesCommands } from "@finex/shared/sources/sources.commands.js";
+import { plannerCommands, sourcesCommands } from "@finex/shared/sources/sources.commands.js";
 import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
 import { data } from "react-router";
 import { commandAction } from "@/libs/command-action.server.js";
@@ -11,7 +11,7 @@ export const loader = routeHandler(async ({ request }: Route.LoaderArgs) => {
   const result = await sourcesApi.load(request, "income");
   return data(result.data, { headers: result.headers });
 });
-export const action = routeAction(commandAction(sourcesCommands("income")));
+export const action = routeAction(commandAction({ ...sourcesCommands("income"), ...plannerCommands }));
 export function meta() {
   return [
     { title: sourcesCopy.income.title },

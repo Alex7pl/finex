@@ -71,6 +71,13 @@
       "when": 1798121864336,
       "tag": "0009_budget_period_anchor",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798137479527,
+      "tag": "0010_income_plan",
+      "breakpoints": true
     }
   ]
 }

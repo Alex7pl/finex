@@ -1,6 +1,7 @@
-import { Schema } from "effect";
-import { command, done, errorStatus, isUuid, refuse, text } from "../commands.js";
+import { Option, Schema } from "effect";
+import { command, done, errorStatus, isUuid, refuse, text, type Fields, type Send } from "../commands.js";
 import { madridMonth } from "../dates.js";
+import { IncomePlan } from "../ledger/income-plan.js";
 import { SourceDto, SourceList, type SourceKind } from "../ledger/ledger.schema.js";
 import { TransactionDto } from "../transactions/transactions.schema.js";
 import { sourcesCopy } from "./sources.copy.js";
@@ -8,6 +9,42 @@ import { parseAccrueForm, parseSourceForm, type AccrueBody } from "./sources.for
 import { sourceCard, usualPayment } from "./sources.metrics.js";
 
 const gone = "Ya no existe.";
+const planPath = (id: string) => `/incomes/${id}/plan`;
+const DraftJson = Schema.parseJson(Schema.Struct({ ...IncomePlan.fields, amount: Schema.NullOr(Schema.String) }));
+
+/* Guarda el reparto que lleva `plan`: es lo que se envía a cada cambio, así que no avisa. */
+async function savePlan(send: Send, form: Fields) {
+  const id = text(form, "source_id");
+  const plan = Schema.decodeUnknownOption(DraftJson)(text(form, "plan"));
+  if (!isUuid(id) || Option.isNone(plan)) return null;
+  await send(planPath(id), SourceDto, { method: "PUT", body: plan.value });
+  return id;
+}
+/** Los del reparto de un ingreso, desde su planificador. */
+export const plannerCommands = {
+  "save-plan": command(
+    { 400: "No se pudo guardar el reparto. Algo ha cambiado desde que lo abriste: vuelve a abrirlo.", 404: gone },
+    async (send, form) => ((await savePlan(send, form)) ? done("") : refuse(gone)),
+  ),
+
+  /* Guarda lo que haya en pantalla y crea los movimientos que falten, todos pendientes. */
+  "create-plan": command(
+    { 400: "No se pudieron crear los movimientos. Revisa que el reparto quepa en lo que llega.", 404: gone },
+    async (send, form) => {
+      const id = await savePlan(send, form);
+      if (!id) return refuse(gone);
+      await send(`${planPath(id)}/movements`, SourceDto, { method: "POST" });
+      return done("Reparto listo. Los pendientes están en Movimientos.");
+    },
+  ),
+
+  "undo-plan": command({ 404: gone }, async (send, form) => {
+    const id = text(form, "source_id");
+    if (!isUuid(id)) return refuse(gone);
+    await send(`${planPath(id)}/movements`, SourceDto, { method: "DELETE" });
+    return done("Movimientos pendientes eliminados.");
+  }),
+};
 
 export function sourcesCommands(kind: SourceKind) {
   const copy = sourcesCopy[kind];

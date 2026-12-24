@@ -42,7 +42,8 @@ export function useCommand(command: Command, onDone?: (result: Done) => void) {
     mutationFn: (fields: Record<string, string>) => command(api.request, new Map(Object.entries(fields)), new Date()),
     onSuccess: (result) => {
       if (!result.ok) return;
-      toast(result.message);
+      // What saves itself has nothing to say.
+      if (result.message) toast(result.message);
       onDone?.(result);
     },
     // Also when it fails: it may have saved a part before.

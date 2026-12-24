@@ -168,6 +168,45 @@ body {
   border-color: var(--color-danger);
 }
 
+/* Deslizador del reparto: `--c` su color, `--w` lo asignado y `--i` lo que ya es de sus objetivos. */
+.plan-range {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background:
+    linear-gradient(90deg, var(--color-gold-deep) var(--i), var(--c) var(--i)) 0 50% / var(--w) 5px no-repeat,
+    linear-gradient(var(--color-stone-line), var(--color-stone-line)) 0 50% / 100% 5px no-repeat;
+  cursor: grab;
+}
+
+.plan-range:active {
+  cursor: grabbing;
+}
+
+.plan-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 20px;
+  border: 2px solid #fffdf9;
+  border-radius: 999px 999px 0 0;
+  background: var(--c);
+  box-shadow: 0 1px 4px rgba(27, 34, 38, 0.35);
+}
+
+.plan-range::-moz-range-thumb {
+  width: 11px;
+  height: 17px;
+  border: 2px solid #fffdf9;
+  border-radius: 999px 999px 0 0;
+  background: var(--c);
+  box-shadow: 0 1px 4px rgba(27, 34, 38, 0.35);
+}
+
+.plan-range:focus-visible {
+  outline: 2px solid var(--color-gold-deep);
+  outline-offset: 2px;
+}
+
 /* Políptico: celdas que comparten una línea de piedra de 1px. */
 .polyptych {
   display: grid;

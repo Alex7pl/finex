@@ -1,4 +1,5 @@
 import type { ShelfStatus } from "@finex/shared/planning/planning.metrics.js";
+import { planBadge } from "@finex/shared/sources/planner.metrics.js";
 import { sourcesCopy } from "@finex/shared/sources/sources.copy.js";
 import {
   matchesStatus,
@@ -19,6 +20,7 @@ import {
 } from "../../dashboard/components/DashboardNavigation.js";
 import { ProfileDialog } from "../../dashboard/components/ProfileDialog.js";
 import type { SourcesData } from "../sources.types.js";
+import { Segments } from "./IncomePlanner.js";
 import { SourcesDetail } from "./SourcesDetail.js";
 import {
   DeleteSourceDialog,
@@ -221,6 +223,7 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                 {visible.map((item) => {
                   const card = sourceCard(item, month);
                   const on = item.id === selected?.id;
+                  const badge = planBadge(item);
                   return (
                     <li key={item.id} className="fx-cell flex">
                       <Link
@@ -258,6 +261,12 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                             {card.line}
                           </span>
                         </span>
+                        {badge ? (
+                          <span className="mt-auto flex flex-col gap-1.5 text-xs text-ink-muted">
+                            {badge.segments.length ? <Segments segments={badge.segments} className="h-1.5" /> : null}
+                            {badge.text}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   );
@@ -288,6 +297,8 @@ export function SourcesPage({ data }: { data: SourcesData }) {
                   movements={data.movements}
                   month={month}
                   income={monthlySum(kind === "income" ? items : others, month)}
+                  accounts={data.accounts}
+                  budgets={data.budgets}
                   accountName={nameOf(data.accounts, selected.account_id, "Cuenta")}
                   categoryName={nameOf(data.categories, selected.category_id, "Sin categoría")}
                   onPay={() => setDialog("pay")}

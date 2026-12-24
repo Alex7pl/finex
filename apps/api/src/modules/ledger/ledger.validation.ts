@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cents } from "@/shared/money.js";
+import { planGoals, sumOf } from "@finex/shared/ledger/income-plan.js";
 import { monthlyInterest } from "@finex/shared/ledger/debt-schedule.js";
 import { currentDate, monthSchema, name, nonNegativeMoney, positiveMoney } from "../budgets/planning.validation.js";
 const common = {
@@ -61,17 +62,16 @@ export const movementInput = z.strictObject({
     ctx.addIssue({ code: "custom", path: ["splits"], message: "Split amounts must equal movement amount" });
   }
 });
-// Transfers leave one owned account and land on one or more others; they never carry a category or a pending state.
+// Transfers leave one owned account and land on one or more others; they never carry a category.
+// Two lines may land on the same account when each one counts towards a different goal.
 export const transferInput = z.strictObject({
   date: movementDate,
   type: z.literal("transfer"), amount: positiveMoney,
   description: z.string().trim().max(1000).nullable().default(null),
-  from_account_id: z.uuid(),
-  splits: z.array(splitInput.omit({ state: true }).transform((s) => ({ ...s, state: "Completed" as const }))).min(1).max(50),
+  from_account_id: z.uuid(), splits: splitsInput,
 }).superRefine((value, ctx) => {
-  const accounts = value.splits.map((s) => s.account_id);
-  if (accounts.includes(value.from_account_id) || new Set(accounts).size !== accounts.length) {
-    ctx.addIssue({ code: "custom", path: ["splits"], message: "Destination accounts must be distinct and differ from the origin" });
+  if (value.splits.some((s) => s.account_id === value.from_account_id)) {
+    ctx.addIssue({ code: "custom", path: ["splits"], message: "Destination accounts must differ from the origin" });
   }
   if (value.splits.reduce((sum, s) => sum + cents(s.amount), 0n) !== cents(value.amount)) {
     ctx.addIssue({ code: "custom", path: ["splits"], message: "Split amounts must equal transfer amount" });
@@ -83,3 +83,17 @@ export const accrualInput = z.strictObject({
 });
 export const sourceQuery = z.strictObject({ month: monthSchema.optional() });
 export const settlementInput = z.strictObject({ splits: splitsInput });
+const planParts = z.array(z.strictObject({ budget_id: z.uuid(), amount: nonNegativeMoney })).max(50);
+// The two limits are not checked here: a plan may exceed what arrives this month, it just cannot create movements.
+export const incomePlanInput = z.strictObject({
+  amount: positiveMoney.nullable(),
+  stay: planParts,
+  transfers: z.array(z.strictObject({ account_id: z.uuid(), amount: nonNegativeMoney, goals: planParts })).max(50),
+  budgets: planParts,
+}).superRefine((plan, ctx) => {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+  const repeated = (ids: readonly string[]) => new Set(ids).size !== ids.length;
+  if (repeated(plan.transfers.map((t) => t.account_id))) issue("transfers", "One transfer per account");
+  if (repeated([...planGoals(plan), ...plan.budgets].map((part) => part.budget_id))) issue("budgets", "Each goal or budget only once");
+  if (plan.transfers.some((t) => sumOf(t.goals) > sumOf([t]))) issue("transfers", "Goals must fit in their transfer");
+});

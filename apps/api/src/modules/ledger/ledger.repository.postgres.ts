@@ -6,7 +6,8 @@ import { DatabaseError } from "@/shared/errors.js";
 import { cents, money } from "@/shared/money.js";
 import { ValidationError } from "@finex/shared/errors.js";
 import { debtFigures, type DebtTerms } from "@finex/shared/ledger/debt-schedule.js";
-import { SourceNotFound, type SourceDto, type SourceKind, type SourceWrite, type MovementWrite, type TransferWrite, type SplitWrite } from "@finex/shared/ledger/ledger.schema.js";
+import { goalLines, landPlan, planFits, planGoals, type IncomePlan, type IncomePlanDto } from "@finex/shared/ledger/income-plan.js";
+import { SourceNotFound, type IncomePlanWrite, type SourceDto, type SourceKind, type SourceWrite, type MovementWrite, type TransferWrite, type SplitWrite } from "@finex/shared/ledger/ledger.schema.js";
 import { TransactionNotFound } from "@finex/shared/transactions/transactions.errors.js";
 import { currentMonth, invalid } from "../budgets/planning.validation.js";
 import { debtInput, incomeInput } from "./ledger.validation.js";
@@ -16,7 +17,9 @@ type Db = typeof DatabaseService.Service;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 const table = (kind: SourceKind) => sql.identifier(kind === "debt" ? "debts" : "incomes");
 const sourceColumn = (kind: SourceKind) => sql.identifier(kind === "debt" ? "debt_id" : "income_id");
-type StoredSource = SourceWrite & { id: string; quota?: string; created_month: string; due_month: string | null };
+type StoredSource = SourceWrite & { id: string; quota?: string; created_month: string; due_month: string | null; plan?: StoredPlan | null };
+/** `income` and `transfers` are the movements of month `key`; a plan stored in another month starts again without them. */
+type StoredPlan = IncomePlan & { month: { key: string; amount: string | null; income: string | null; made: boolean; transfers: Record<string, string> } };
 const madridMonth = (value: ReturnType<typeof sql>) => sql`to_char(${value} AT TIME ZONE 'Europe/Madrid', 'YYYY-MM')`;
 const toCents = (value: string | null | undefined) => value == null ? null : Number(cents(value));
 const toMoney = (value: number | null | undefined) => value == null ? null : money(BigInt(value));
@@ -90,9 +93,7 @@ async function insertMovement(tx: Tx, user: string, data: MovementWrite, source?
 }
 async function validateTransfer(tx: Tx, user: string, data: TransferWrite) {
   const accounts = data.splits.map((s) => s.account_id);
-  if (accounts.includes(data.from_account_id) || new Set(accounts).size !== accounts.length) {
-    throw invalid("Transfers require distinct destination accounts that differ from the origin");
-  }
+  if (accounts.includes(data.from_account_id)) throw invalid("Transfers require destination accounts that differ from the origin");
   validateSplits(data.amount, data.splits);
   await validateReferences(tx, user, "transfer", null, [data.from_account_id, ...accounts], data.splits.map((s) => s.budget_id));
 }
@@ -101,7 +102,7 @@ async function insertTransfer(tx: Tx, user: string, data: TransferWrite) {
   const id = randomUUID();
   await tx.execute(sql`INSERT INTO transactions (id, user_id, type, description, amount, category_id, "from", created_at)
     VALUES (${id}::uuid, ${user}::uuid, 'transfer', ${data.description}, ${data.amount}::numeric, NULL, ${data.from_account_id}::uuid, ${madridInstant(data.date, sql`now()`)})`);
-  await insertSplits(tx, id, data.splits.map((s) => ({ ...s, state: "Completed" })));
+  await insertSplits(tx, id, data.splits);
   return id;
 }
 // Everything registered on a source, pending or settled: the basis of the payment limit and of the outstanding capital.
@@ -114,9 +115,9 @@ async function registered(tx: Tx, user: string, kind: SourceKind, id: string, mo
   const accrued = toCents(rows[0]!.accrued)!, interest = toCents(rows[0]!.interest)!;
   return { accrued, settled: 0, principal: accrued - interest, interest, monthAccrued: toCents(rows[0]!.month_accrued)! };
 }
-type StoredMovement = { type: MovementWrite["type"] | "transfer"; amount: string; category_id: string | null; debt_id: string | null; interest_amount: string | null };
+type StoredMovement = { type: MovementWrite["type"] | "transfer"; amount: string; category_id: string | null; from: string | null; debt_id: string | null; interest_amount: string | null };
 async function lockMovement(tx: Tx, user: string, id: string) {
-  const rows = await tx.execute<StoredMovement>(sql`SELECT type, abs(amount)::text AS amount, category_id, debt_id, interest_amount::text
+  const rows = await tx.execute<StoredMovement>(sql`SELECT type, abs(amount)::text AS amount, category_id, "from", debt_id, interest_amount::text
     FROM transactions WHERE id = ${id}::uuid AND user_id = ${user}::uuid FOR UPDATE`);
   // Existing malformed cross-user associations cannot be mutated.
   const foreign = await tx.execute(sql`SELECT a.id FROM accounts a WHERE a.user_id <> ${user}::uuid
@@ -141,6 +142,109 @@ async function validatePaymentAmount(tx: Tx, user: string, id: string, movement:
   const limit = terms.rate && terms.payment_type === "installments" ? figures.remaining + interest : figures.payoff;
   if (next > limit) throw invalid("The payment exceeds the remaining debt");
 }
+type Known = Map<string, string>;
+/** What the plans of a user may refer to: accounts, budgets by direction and the given movements by state. */
+async function knownTo(db: Db | Tx, user: string, plans: readonly StoredPlan[]): Promise<Known> {
+  const ids = plans.flatMap(({ month }) => [...(month.income ? [month.income] : []), ...Object.values(month.transfers)]);
+  const rows = await db.execute<{ id: string; what: string }>(sql`
+    SELECT id, 'account' AS what FROM accounts WHERE user_id = ${user}::uuid
+    UNION ALL SELECT id, direction::text FROM budgets WHERE user_id = ${user}::uuid
+    ${ids.length ? sql`UNION ALL SELECT t.id, CASE WHEN bool_and(s.state = 'Completed') THEN 'Completed' WHEN bool_and(s.state = 'Pending') THEN 'Pending' ELSE 'Mixed' END
+      FROM transactions t JOIN transactions_splits s ON s.transaction_id = t.id
+      WHERE t.user_id = ${user}::uuid AND t.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}) GROUP BY t.id` : sql``}`);
+  return new Map([...rows].map(({ id, what }) => [id, what]));
+}
+/** The plan without what has been deleted since it was stored, nor the movements of another month. */
+function currentPlan(plan: StoredPlan, known: Known): StoredPlan {
+  const parts = (list: IncomePlan["stay"], direction: string) => list.filter((part) => known.get(part.budget_id) === direction);
+  const month = plan.month.key === currentMonth() ? plan.month : { key: currentMonth(), amount: null, income: null, made: false, transfers: {} };
+  return {
+    stay: parts(plan.stay, "saving"),
+    transfers: plan.transfers.filter((t) => known.has(t.account_id)).map((t) => ({ ...t, goals: parts(t.goals, "saving") })),
+    budgets: parts(plan.budgets, "spending"),
+    month: { ...month, income: month.income && known.has(month.income) ? month.income : null,
+      transfers: Object.fromEntries(Object.entries(month.transfers).filter(([, id]) => known.has(id))) },
+  };
+}
+type MonthState = "Pending" | "Mixed" | "Completed";
+function planDto(stored: StoredPlan, known: Known): IncomePlanDto {
+  const { month, ...plan } = currentPlan(stored, known);
+  const state = (id: string) => known.get(id) as MonthState;
+  return { ...plan, month: {
+    amount: month.amount,
+    income: month.income ? { id: month.income, state: state(month.income), made: month.made } : null,
+    transfers: Object.entries(month.transfers).map(([account_id, id]) => ({ account_id, id, state: state(id) })),
+  } };
+}
+/** Locks an income and the movements its plan has created, so none is settled halfway through. */
+async function lockPlan(tx: Tx, user: string, id: string) {
+  const source = await lockSource(tx, user, "income", id);
+  const stored = source.plan ?? { stay: [], transfers: [], budgets: [], month: { key: currentMonth(), amount: null, income: null, made: false, transfers: {} } };
+  for (const movement of [stored.month.income, ...Object.values(stored.month.transfers)].filter((one) => one !== null).sort()) {
+    await tx.execute(sql`SELECT id FROM transactions WHERE id = ${movement}::uuid AND user_id = ${user}::uuid FOR UPDATE`);
+  }
+  const known = await knownTo(tx, user, [stored]);
+  return { source, known, plan: currentPlan(stored, known) };
+}
+const storePlan = (tx: Tx, id: string, plan: StoredPlan) =>
+  tx.execute(sql`UPDATE incomes SET plan = ${JSON.stringify(plan)}::jsonb, updated_at = now() WHERE id = ${id}::uuid`);
+const removeMovement = (tx: Tx, id: string) => tx.execute(sql`DELETE FROM transactions WHERE id = ${id}::uuid`);
+/**
+ * Brings the movements of this month in line with the plan, and with `create` adds the missing ones.
+ * Only pending movements change; a payment already received just changes which goals it counts towards.
+ */
+async function syncPlan(tx: Tx, user: string, source: StoredSource, plan: StoredPlan, known: Known, create: boolean): Promise<StoredPlan> {
+  const month = { ...plan.month, transfers: { ...plan.month.transfers } };
+  const accrued = (await registered(tx, user, "income", source.id)).monthAccrued;
+  if (create && !month.income && accrued) {
+    // Already registered by hand: the plan takes the last payment over instead of repeating it.
+    const rows = await tx.execute<{ id: string }>(sql`SELECT id FROM transactions WHERE income_id = ${source.id}::uuid AND user_id = ${user}::uuid
+      AND ${madridMonth(sql`created_at`)} = ${month.key} ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`);
+    Object.assign(month, { income: rows[0]!.id, made: false, amount: toMoney(accrued) });
+  }
+  const splits = month.income ? [...await tx.execute<SplitWrite>(sql`SELECT account_id, abs(amount)::text AS amount, state
+    FROM transactions_splits WHERE transaction_id = ${month.income}::uuid ORDER BY id`)] : [];
+  const open = splits.length > 0 && splits.every((s) => s.state === "Pending");
+  const amount = accrued && !open ? accrued : toCents(month.amount ?? source.amount)!;
+  if (!planFits(plan, amount)) {
+    if (create) throw invalid("The plan exceeds what arrives this month");
+    return { ...plan, month };
+  }
+  const own = splits.reduce((sum, s) => sum + toCents(s.amount)!, 0);
+  // Other payments registered this month are part of what arrives, so they stay out of this one.
+  const next = month.income ? (open ? amount - (accrued - own) : own) : amount;
+  const lines = goalLines(open || !month.income ? [{ account_id: source.account_id, amount: money(BigInt(Math.max(0, next))), state: "Pending" }] : splits, plan.stay);
+  if (month.income || (create && !accrued)) {
+    if (!lines?.length) throw invalid("The goals do not fit in the payment of this month");
+    const total = money(BigInt(next));
+    if (month.income) {
+      await validateReferences(tx, user, "income", null, lines.map((s) => s.account_id), lines.map((s) => s.budget_id));
+      await tx.execute(sql`UPDATE transactions SET amount = ${total}::numeric, updated_at = now() WHERE id = ${month.income}::uuid`);
+      await replaceSplits(tx, month.income, lines);
+    } else {
+      month.income = await insertMovement(tx, user, { type: "income", amount: total, description: source.name, category_id: source.category_id, splits: lines }, { kind: "income", id: source.id });
+      month.made = true;
+    }
+  }
+  for (const transfer of plan.transfers) {
+    const id = month.transfers[transfer.account_id];
+    if ((id ? known.get(id) !== "Pending" : !create) || !toCents(transfer.amount)) continue;
+    const data: TransferWrite = { type: "transfer", amount: transfer.amount, description: `Reparto de ${source.name}`, from_account_id: source.account_id,
+      splits: goalLines([{ account_id: transfer.account_id, amount: transfer.amount, state: "Pending" }], transfer.goals)! };
+    if (id) {
+      await validateTransfer(tx, user, data);
+      await tx.execute(sql`UPDATE transactions SET amount = ${data.amount}::numeric, "from" = ${data.from_account_id}::uuid, updated_at = now() WHERE id = ${id}::uuid`);
+      await replaceSplits(tx, id, data.splits);
+    } else month.transfers[transfer.account_id] = await insertTransfer(tx, user, data);
+  }
+  // A transfer taken out of the plan, or left at zero, no longer has a movement to wait for.
+  for (const [account, id] of Object.entries(month.transfers)) {
+    if (plan.transfers.some((t) => t.account_id === account && toCents(t.amount))) continue;
+    if (known.get(id) === "Pending") await removeMovement(tx, id);
+    delete month.transfers[account];
+  }
+  return { ...plan, month };
+}
 export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effect.gen(function* () {
   const db = yield* DatabaseService;
   const run = <A>(task: () => Promise<A>) => Effect.tryPromise({
@@ -150,8 +254,8 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
   });
   return LedgerRepository.of({
     list: (user, kind, id, month = currentMonth()) => run(async () => {
-      type Row = Omit<SourceDto, "total_amount" | "remaining_amount" | "interest_total" | "interest_paid" | "installments_left" | "end_month" | "next_interest" | "payoff_amount">
-        & { created_month: string; due_month: string | null; principal: string; interest: string };
+      type Row = Omit<SourceDto, "total_amount" | "remaining_amount" | "interest_total" | "interest_paid" | "installments_left" | "end_month" | "next_interest" | "payoff_amount" | "plan">
+        & { created_month: string; due_month: string | null; principal: string; interest: string; stored: StoredPlan | null };
       const rows = await db.execute<Row>(sql`
         SELECT o.id, ${kind}::text AS kind, o.name, o.account_id, o.category_id,
           ${kind === "debt" ? sql`o.quota` : sql`o.amount`}::text AS amount, o.is_active,
@@ -167,6 +271,7 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
           COALESCE(h.month_settled, 0)::text AS month_settled_amount,
           COALESCE(h.principal, 0)::text AS principal, COALESCE(h.interest, 0)::text AS interest,
           COALESCE(h.count, 0)::integer AS transaction_count,
+          ${kind === "income" ? sql`o.plan` : sql`NULL::jsonb`} AS stored,
           ${madridMonth(sql`o.created_at`)} AS created_month,
           ${kind === "debt" ? madridMonth(sql`o.time_limit`) : sql`NULL::text`} AS due_month,
           to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
@@ -182,12 +287,14 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
         WHERE o.user_id = ${user}::uuid ${id ? sql`AND o.id = ${id}::uuid` : sql``}
           AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = o.account_id AND a.user_id = o.user_id)
         ORDER BY o.created_at DESC, o.id DESC`);
-      return [...rows].map(({ created_month, due_month, principal, interest, ...r }) => {
+      const plans = [...rows].flatMap(({ stored }) => stored ? [stored] : []);
+      const known: Known = plans.length ? await knownTo(db, user, plans) : new Map();
+      return [...rows].map(({ created_month, due_month, principal, interest, stored, ...r }) => {
         const sums = { accrued: toCents(r.accrued_amount)!, settled: toCents(r.settled_amount)!, principal: toCents(principal)!,
           interest: toCents(interest)!, monthAccrued: toCents(r.month_accrued_amount)! };
         // Open-ended debts and incomes have no total, so every derived figure stays null.
         const f = kind === "debt" ? debtFigures(debtTerms({ ...r, created_month, due_month } as StoredSource), sums, month) : null;
-        return { ...r,
+        return { ...r, plan: stored && planDto(stored, known),
           accrued_amount: toMoney(sums.accrued)!, settled_amount: toMoney(sums.settled)!,
           pending_amount: money(cents(r.pending_amount)),
           month_accrued_amount: toMoney(sums.monthAccrued)!, month_settled_amount: money(cents(r.month_settled_amount)),
@@ -231,6 +338,10 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
             interests = ${interests}::numeric, time_limit = ${data.time_limit}::timestamptz,
             interest_rate = ${data.interest_rate ?? null}::numeric, payment_type = ${data.payment_type ?? "installments"}` : sql`amount = ${data.amount}::numeric`}
           WHERE id = ${id}::uuid AND user_id = ${user}::uuid`);
+        if (kind === "income" && (patch.account_id !== undefined || patch.amount !== undefined)) {
+          const { source, known, plan } = await lockPlan(tx, user, id);
+          if (source.plan) await storePlan(tx, id, await syncPlan(tx, user, source, landPlan(plan, source.account_id), known, false));
+        }
       } else if (kind === "debt") {
         await tx.execute(sql`INSERT INTO debts (id, user_id, name, account_id, category_id, is_active, quota, capital, interests, time_limit, interest_rate, payment_type)
           VALUES (${sourceId}::uuid, ${user}::uuid, ${data.name}, ${data.account_id}::uuid, ${data.category_id}::uuid,
@@ -272,6 +383,44 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
         splits: input.splits ?? [{ account_id: source.account_id, amount, state: "Pending" }],
       }, { kind, id, interest });
     })),
+    savePlan: (user, id, { amount, ...input }) => run(() => db.transaction(async (tx) => {
+      const { source, known, plan } = await lockPlan(tx, user, id);
+      if (input.transfers.some((t) => t.account_id === source.account_id || known.get(t.account_id) !== "account")
+        || planGoals(input).some((goal) => known.get(goal.budget_id) !== "saving")
+        || input.budgets.some((budget) => known.get(budget.budget_id) !== "spending")) {
+        throw invalid("A plan requires owned accounts other than the one the income arrives at, owned goals and owned budgets");
+      }
+      // What has already moved is not planned any more.
+      const same = (transfers: IncomePlan["transfers"], account: string) => {
+        const found = transfers.find((t) => t.account_id === account);
+        return found && JSON.stringify([toCents(found.amount), found.goals.map((goal) => [goal.budget_id, toCents(goal.amount)])]);
+      };
+      for (const [account, movement] of Object.entries(plan.month.transfers)) {
+        if (known.get(movement) !== "Pending" && same(input.transfers, account) !== same(plan.transfers, account)) {
+          throw invalid("A transfer that has already been made cannot change");
+        }
+      }
+      await storePlan(tx, id, await syncPlan(tx, user, source, { ...input, month: { ...plan.month, amount } }, known, false));
+    })),
+    createPlanMovements: (user, id) => run(() => db.transaction(async (tx) => {
+      const { source, known, plan } = await lockPlan(tx, user, id);
+      if (!source.is_active) throw invalid("Inactive sources cannot accrue movements");
+      await storePlan(tx, id, await syncPlan(tx, user, source, plan, known, true));
+    })),
+    deletePlanMovements: (user, id) => run(() => db.transaction(async (tx) => {
+      const { known, plan } = await lockPlan(tx, user, id);
+      const month = { ...plan.month, transfers: { ...plan.month.transfers } };
+      for (const [account, movement] of Object.entries(month.transfers)) {
+        if (known.get(movement) !== "Pending") continue;
+        await removeMovement(tx, movement);
+        delete month.transfers[account];
+      }
+      if (month.income && month.made && known.get(month.income) === "Pending") {
+        await removeMovement(tx, month.income);
+        month.income = null;
+      }
+      await storePlan(tx, id, { ...plan, month });
+    })),
     updateMovement: (user, id, data) => run(() => db.transaction(async (tx) => {
       const movement = await lockMovement(tx, user, id);
       if (movement.type !== data.type) throw invalid("The movement type cannot change");
@@ -293,7 +442,7 @@ export const LedgerRepositoryPostgresLayer = Layer.effect(LedgerRepository, Effe
     })),
     settle: (user, id, splits) => run(() => db.transaction(async (tx) => {
       const movement = await lockMovement(tx, user, id);
-      if (movement.type === "transfer") throw invalid("Settlement only supports income and expense movements");
+      if (splits.some((s) => s.account_id === movement.from)) throw invalid("Transfers require destination accounts that differ from the origin");
       validateSplits(movement.amount, splits);
       await validateReferences(tx, user, movement.type, movement.category_id, splits.map((s) => s.account_id), splits.map((s) => s.budget_id));
       await replaceSplits(tx, id, splits);

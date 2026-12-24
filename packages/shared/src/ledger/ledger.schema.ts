@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { IncomePlanDto, type IncomePlan } from "./income-plan.js";
 
 /**
  * Amounts are decimal strings. `interests` is a total monetary amount; `interest_rate` is the annual nominal percentage.
@@ -32,6 +33,8 @@ export const SourceDto = Schema.Struct({
   month_accrued_amount: Schema.String,
   month_settled_amount: Schema.String,
   transaction_count: Schema.Number,
+  /** How an income is shared out; null in debts and until it is planned. */
+  plan: Schema.NullOr(IncomePlanDto),
   created_at: Schema.String,
   updated_at: Schema.String,
 });
@@ -65,6 +68,8 @@ export type TransferWrite = {
   type: "transfer"; amount: string; description: string | null;
   from_account_id: string; splits: readonly SplitWrite[];
 };
+/** `amount` is what arrives this month; null while it is the usual amount. */
+export type IncomePlanWrite = IncomePlan & { amount: string | null };
 export type AccrualWrite = {
   amount?: string; description?: string; splits?: readonly SplitWrite[];
 };
