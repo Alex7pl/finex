@@ -3,6 +3,7 @@
   "build": {
     "apk": {
       "distribution": "internal",
+      "channel": "production",
       "environment": "production",
       "node": "26.15.1",
       "pnpm": "11.5.0"

@@ -60,7 +60,8 @@ npx eas-cli@latest init   # añade el identificador del proyecto a app.json: hay
 npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value https://tu-api.example.com --environment production --visibility plaintext
 ```
 
-Para sacar cada versión:
+Solo hace falta una APK nueva cuando cambia algo nativo; lo demás se publica
+[sin cables](#actualizar-sin-reinstalar). Para sacarla:
 
 ```bash
 npx eas-cli@latest build --platform android --profile apk
@@ -68,6 +69,22 @@ npx eas-cli@latest build --platform android --profile apk
 
 La primera vez, deja que Expo cree la clave de firma. Las versiones siguientes tienen que llevar la
 misma: con otra, Android obliga a desinstalar la app antes de actualizarla.
+
+## Actualizar sin reinstalar
+
+Los cambios de JavaScript, textos e imágenes llegan solos a los iPhone y Android que ya tienen la app:
+
+```bash
+pnpm --filter @finex/mobile ota "Qué cambia"
+```
+
+Publica lo que hay en tu carpeta, no lo que hay en GitHub: hazlo desde `main` al día y con la API ya
+desplegada. La app descarga la actualización al abrirse y la enseña la siguiente vez que se abre desde cero.
+Para deshacer la última: `npx eas-cli@latest update:rollback`, desde `apps/mobile`.
+
+Una actualización solo llega a las apps con la misma `version` de `app.json`. Si cambia algo nativo
+(una librería con código nativo, la versión de Expo, el icono, los permisos o los plugins de `app.json`),
+sube antes esa `version` y reparte una APK nueva: así las antiguas no reciben código que no pueden ejecutar.
 
 ## Comprobaciones
 
