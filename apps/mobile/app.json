@@ -7,7 +7,10 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "bundleIdentifier": "com.alex7pl.finex"
     },
@@ -30,8 +33,23 @@
       "expo-secure-store",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#0d1a21", "image": "./assets/splash-icon.png", "imageWidth": 120 }
+        {
+          "backgroundColor": "#0d1a21",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "dbd6efe4-8c96-4e23-8290-7ea85c57f78c"
+      }
+    },
+    "owner": "alex7pl"
   }
 }
