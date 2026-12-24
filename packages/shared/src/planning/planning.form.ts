@@ -7,6 +7,7 @@ export interface CreateBudgetBody {
   direction: PlanningDirection;
   limit: string;
   period: (typeof periodOptions)[number]["value"] | null;
+  period_anchor?: string;
 }
 
 /* Un objetivo nunca se reinicia; un presupuesto de gasto siempre tiene periodo.
@@ -31,5 +32,11 @@ export function parseCreateForm(
   )?.value;
   if (!period)
     return { ok: false, message: "Elige cada cuánto se reinicia." };
-  return { ok: true, body: { name, direction, limit, period } };
+  const anchor = text(form, "period_anchor");
+  if (anchor && !/^\d{4}-\d{2}-\d{2}$/.test(anchor))
+    return { ok: false, message: "Esa fecha no es válida." };
+  return {
+    ok: true,
+    body: { name, direction, limit, period, ...(anchor ? { period_anchor: anchor } : {}) },
+  };
 }

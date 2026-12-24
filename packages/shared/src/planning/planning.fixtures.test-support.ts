@@ -24,6 +24,7 @@ export function budget(
     direction,
     limit: money(limit),
     period: cap ? "monthly" : null,
+    period_anchor: "2026-01-01",
     month: "2026-12",
     period_start: cap ? "2026-12-01" : null,
     period_end: cap ? "2026-12-31" : null,

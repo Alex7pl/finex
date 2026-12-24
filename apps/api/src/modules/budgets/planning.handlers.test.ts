@@ -21,6 +21,7 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     direction: "spending",
     limit_amount: "50.00",
     period: "monthly",
+    period_anchor: "2026-01-01",
     net: "-10.00",
     pending_net: "-2.00",
     period_start: "2026-10-01",
@@ -47,6 +48,10 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
     update: () => {
       calls++;
       return Effect.succeed(exists ? budget : null);
+    },
+    resetAll: () => {
+      calls++;
+      return Effect.succeed(3);
     },
     delete: () => {
       calls++;
@@ -119,6 +124,7 @@ test("planning HTTP mutation contracts, validation, missing resources and origin
       );
       assert.equal(calls, before);
     }
+    assert.deepEqual(await request("/budgets/reset", "POST"), { status: 200, body: { reset: 3 } });
     const history = await request(`/budgets/${id}/history?month=2026-10&periods=1`);
     assert.equal(history.status, 200);
     assert.deepEqual(history.body, {

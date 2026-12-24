@@ -1,7 +1,13 @@
 import { parseAmountInput } from "@finex/shared/accounts/accounts.form.js";
 import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import { formatMoney } from "@finex/shared/money.js";
-import { periodOptions, planningCopy } from "@finex/shared/planning/planning.copy.js";
+import {
+  calendarAnchor,
+  periodOptions,
+  planningCopy,
+  resetCopy,
+  resetNote,
+} from "@finex/shared/planning/planning.copy.js";
 import type { PlanningDirection } from "@finex/shared/planning/planning.copy.js";
 import { limitOutcome } from "@finex/shared/planning/planning.metrics.js";
 import { useEffect, useState } from "react";
@@ -31,12 +37,14 @@ function usePlanningFetcher(onDone: (id?: string) => void) {
 export function PlanningFormDialog({
   direction,
   budget,
+  today,
   onClose,
   onSaved,
 }: {
   direction: PlanningDirection;
   /** El que se cambia; sin él, se crea uno. */
   budget?: BudgetDto;
+  today: string;
   onClose: () => void;
   /** Recibe el id del guardado, para dejarlo elegido. */
   onSaved: (id?: string) => void;
@@ -49,9 +57,12 @@ export function PlanningFormDialog({
   const [period, setPeriod] = useState<string | null>(
     budget ? budget.period : periodOptions[0].value,
   );
+  const [anchor, setAnchor] = useState(budget?.period_anchor ?? calendarAnchor(today));
   const parsed = budget ? parseAmountInput(limit) : null;
-  // Con otro periodo cambia también lo gastado, y eso solo lo sabe la API.
-  const samePeriod = budget?.direction === "saving" || period === budget?.period;
+  // Con otro periodo o fecha cambia también lo gastado, y eso solo lo sabe la API.
+  const samePeriod = 
+    budget?.direction === "saving" ||
+    (period === budget?.period && anchor === budget?.period_anchor);
   return (
     <DashboardDialog title={budget ? copy.edit : copy.create} onClose={onClose}>
       <fetcher.Form method="post" action={copy.path} className="flex flex-col gap-5">
@@ -107,6 +118,22 @@ export function PlanningFormDialog({
                 </label>
               ))}
             </div>
+            <label className="mt-5 flex flex-col gap-2 text-sm font-medium">
+              Contando desde
+              <input
+                type="date"
+                name="period_anchor"
+                required
+                min="1970-01-01"
+                value={anchor}
+                onChange={(event) => setAnchor(event.target.value)}
+                aria-describedby="reset-note"
+                className="field px-3 font-normal"
+              />
+            </label>
+            <p id="reset-note" className="mt-2 text-[13px] text-ink-muted">
+              {resetNote(period, anchor)}
+            </p>
           </fieldset>
         ) : null}
         {budget && !samePeriod ? (
@@ -122,6 +149,36 @@ export function PlanningFormDialog({
           pending={pending}
           label={budget ? "Guardar cambios" : copy.submit}
           pendingLabel={budget ? "Guardando…" : copy.submitting}
+        />
+      </fetcher.Form>
+    </DashboardDialog>
+  );
+}
+
+/** Empieza hoy un periodo nuevo en un presupuesto o, sin él, en todos. */
+export function ResetPlanningDialog({
+  budget,
+  onClose,
+}: {
+  budget?: BudgetDto;
+  onClose: () => void;
+}) {
+  const copy = planningCopy.spending;
+  const { fetcher, pending, error } = usePlanningFetcher(onClose);
+  return (
+    <DashboardDialog title={budget ? resetCopy.one : resetCopy.allTitle} onClose={onClose}>
+      <fetcher.Form method="post" action={copy.path} className="flex flex-col gap-5">
+        <input type="hidden" name="intent" value={budget ? "reset-budget" : "reset-budgets"} />
+        {budget ? <input type="hidden" name="budget_id" value={budget.id} /> : null}
+        <p className="text-sm leading-relaxed text-ink-soft">
+          {resetCopy.body(budget ? (budget.name ?? copy.fallbackName) : undefined)}
+        </p>
+        <FormError message={error} />
+        <Actions
+          onCancel={onClose}
+          pending={pending}
+          label={resetCopy.submit}
+          pendingLabel={resetCopy.submitting}
         />
       </fetcher.Form>
     </DashboardDialog>

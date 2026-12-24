@@ -9,7 +9,9 @@ import {
 } from "./budgets.repository.js";
 import { cents, money, progress } from "@/shared/money.js";
 import {
+  currentDate,
   currentMonth,
+  dayIn,
   historyQuery,
   invalid,
   listQuery,
@@ -17,11 +19,16 @@ import {
   parse,
   positiveMoney,
 } from "./planning.validation.js";
+const anchor = z.iso
+  .date()
+  .refine((value) => value >= "1970-01-01", "Must be 1970 or later");
 const input = z.strictObject({
   name,
   direction: z.enum(["spending", "saving"]).default("spending"),
   limit: positiveMoney,
   period: z.enum(["monthly", "quarterly", "yearly"]).nullable().default(null),
+  // Without it, the default of the table: calendar periods.
+  period_anchor: anchor.optional(),
 });
 const patch = z
   .strictObject({
@@ -29,6 +36,7 @@ const patch = z
     direction: z.enum(["spending", "saving"]),
     limit: positiveMoney,
     period: z.enum(["monthly", "quarterly", "yearly"]).nullable(),
+    period_anchor: anchor,
   })
   .partial()
   .refine((x) => Object.keys(x).length > 0, "Empty update");
@@ -49,6 +57,7 @@ export function budgetDto(row: BudgetSummary, month: string) {
     direction: row.direction,
     limit: row.limit_amount,
     period: row.period,
+    period_anchor: row.period_anchor,
     month,
     period_start: row.period_start,
     period_end: row.period_end,
@@ -70,7 +79,12 @@ export function listBudgets(raw: unknown, rawId?: unknown) {
     const month = query.month ?? currentMonth();
     if (query.accountId && !(yield* repo.ownsAccount(user.id, query.accountId)))
       return yield* Effect.fail(invalid("Unknown account"));
-    const rows = yield* repo.list(user.id, { ...query, month, id });
+    const rows = yield* repo.list(user.id, {
+      date: dayIn(month),
+      accountId: query.accountId,
+      direction: query.direction,
+      id,
+    });
     if (id && !rows.length)
       return yield* Effect.fail(new BudgetNotFound({ id }));
     return id
@@ -85,9 +99,9 @@ export function budgetHistory(rawId: unknown, raw: unknown) {
     const id = yield* parse(z.uuid(), rawId);
     const query = yield* parse(historyQuery, raw);
     const month = query.month ?? currentMonth();
-    const [row] = yield* repo.list(user.id, { month, id });
+    const [row] = yield* repo.list(user.id, { date: dayIn(month), id });
     if (!row) return yield* Effect.fail(new BudgetNotFound({ id }));
-    const rows = yield* repo.history(user.id, { id, month, periods: query.periods });
+    const rows = yield* repo.history(user.id, { id, date: dayIn(month), periods: query.periods });
     const amount = (value: string) => money(signOf(row) * cents(value));
     return {
       id,
@@ -121,6 +135,13 @@ export function updateBudget(rawId: unknown, raw: unknown) {
     if (!(yield* repo.update(user.id, id, write(data))))
       return yield* Effect.fail(new BudgetNotFound({ id }));
     return yield* listBudgets({}, id);
+  });
+}
+export function resetBudgets() {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const repo = yield* BudgetRepository;
+    return { reset: yield* repo.resetAll(user.id, currentDate()) };
   });
 }
 export function deleteBudget(rawId: unknown) {

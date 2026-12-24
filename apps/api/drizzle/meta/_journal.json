@@ -64,6 +64,13 @@
       "when": 1797789176188,
       "tag": "0008_debt_interest",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798121864336,
+      "tag": "0009_budget_period_anchor",
+      "breakpoints": true
     }
   ]
 }

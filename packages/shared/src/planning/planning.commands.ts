@@ -1,6 +1,7 @@
 import { Schema } from "effect";
-import { BudgetDto } from "../budgets/budgets.schema.js";
+import { BudgetDto, BudgetsReset } from "../budgets/budgets.schema.js";
 import { command, done, isUuid, refuse, text } from "../commands.js";
+import { madridDay } from "../dates.js";
 import { planningCopy, type PlanningDirection } from "./planning.copy.js";
 import { parseCreateForm } from "./planning.form.js";
 
@@ -22,13 +23,28 @@ export function planningCommands(direction: PlanningDirection) {
       if (!isUuid(id)) return refuse(gone);
       const parsed = parseCreateForm(direction, form);
       if (!parsed.ok) return refuse(parsed.message);
-      const { name, limit, period } = parsed.body;
+      const { direction: _, ...body } = parsed.body;
       // Un objetivo no elige periodo en el formulario, así que el suyo no se toca.
       const budget = await send(`/budgets/${id}`, BudgetDto, {
         method: "PATCH",
-        body: direction === "saving" ? { name, limit } : { name, limit, period },
+        body: direction === "saving" ? { name: body.name, limit: body.limit } : body,
       });
       return done(`${budget.name ?? copy.fallbackName} actualizado.`, { id });
+    }),
+
+    "reset-budget": command({ 404: gone }, async (send, form, now) => {
+      const id = text(form, "budget_id");
+      if (!isUuid(id)) return refuse(gone);
+      const budget = await send(`/budgets/${id}`, BudgetDto, {
+        method: "PATCH",
+        body: { period_anchor: madridDay(now) },
+      });
+      return done(`${budget.name ?? copy.fallbackName} reiniciado.`, { id });
+    }),
+
+    "reset-budgets": command({}, async (send) => {
+      await send("/budgets/reset", BudgetsReset, { method: "POST" });
+      return done("Presupuestos reiniciados.");
     }),
 
     "delete-budget": command({ 404: gone }, async (send, form) => {

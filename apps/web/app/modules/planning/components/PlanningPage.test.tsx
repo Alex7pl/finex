@@ -17,6 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { MovementDialog } from "../../movements/components/MovementDialog.js";
 import type { PlanningData } from "../planning.types.js";
+import { PlanningFormDialog } from "./PlanningDialogs.js";
 import { PlanningPage } from "./PlanningPage.js";
 
 function renderAt(path: string, element: React.ReactNode) {
@@ -175,4 +176,15 @@ test("the new-movement dialog opens with the chosen goal or budget on its line",
   const plain = renderAt("/movements", <MovementDialog data={data} onClose={() => {}} />);
   assert.doesNotMatch(plain, selected(emergency.id));
   assert.doesNotMatch(plain, selected(groceries.id));
+});
+
+test("only budgets that start again can be reset, one or all", () => {
+  const caps = render(page({ direction: "spending", items: [groceries], selected: groceries.id, history: groceriesHistory }));
+  has(caps, ["Reiniciar todos", 'aria-label="Reiniciar Supermercado"']);
+  assert.ok(!render(page({})).includes("Reiniciar"));
+  const form = renderAt(
+    "/budgets",
+    <PlanningFormDialog direction="spending" today={today} onClose={() => {}} onSaved={() => {}} />,
+  );
+  has(form, ['name="period_anchor"', 'value="2026-01-01"', "Se reinicia el día 1 de cada mes."]);
 });

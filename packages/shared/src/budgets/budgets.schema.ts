@@ -11,6 +11,8 @@ export const CreateBudgetInput = Schema.Struct({
   direction: Schema.optional(BudgetDirection),
   limit: PositiveMoney,
   period: Schema.optional(Schema.NullOr(BudgetPeriod)),
+  /** Day the periods are counted from, `YYYY-MM-DD`. */
+  period_anchor: Schema.optional(Schema.String),
 });
 export const UpdateBudgetInput = Schema.partial(CreateBudgetInput);
 /** `current` is what was spent (spending) or reached (saving), from completed lines linked to the budget. */
@@ -20,8 +22,10 @@ export const BudgetDto = Schema.Struct({
   direction: BudgetDirection,
   limit: Schema.String,
   period: Schema.NullOr(BudgetPeriod),
+  /** Day the periods are counted from, both ways. */
+  period_anchor: Schema.String,
   month: Schema.String,
-  /** First and last day (Europe/Madrid) of the period containing `month`; null when it never resets. */
+  /** First and last day (Europe/Madrid) of the period containing today's day in `month`; null when it never resets. */
   period_start: Schema.NullOr(Schema.String),
   period_end: Schema.NullOr(Schema.String),
   current: Schema.String,
@@ -58,3 +62,6 @@ export const BudgetList = Schema.Struct({
   month: Schema.String,
 });
 export type BudgetList = typeof BudgetList.Type;
+
+/** How many budgets started a new period. */
+export const BudgetsReset = Schema.Struct({ reset: Schema.Number });

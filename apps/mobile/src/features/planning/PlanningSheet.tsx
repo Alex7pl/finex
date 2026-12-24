@@ -1,14 +1,16 @@
 import { parseAmountInput } from "@finex/shared/accounts/accounts.form.js";
 import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
+import { madridDay } from "@finex/shared/dates.js";
 import { cents } from "@finex/shared/money.js";
 import { planningCommands } from "@finex/shared/planning/planning.commands.js";
-import { periodOptions, planningCopy, type PlanningDirection } from "@finex/shared/planning/planning.copy.js";
+import { calendarAnchor, periodOptions, planningCopy, resetNote, type PlanningDirection } from "@finex/shared/planning/planning.copy.js";
 import { limitOutcome } from "@finex/shared/planning/planning.metrics.js";
 import { inputAmount } from "@finex/shared/sources/sources.metrics.js";
 import { useState } from "react";
 import { useCommand } from "@/data/query";
 import { openPlanItem, showSection } from "@/features/plan/plan";
 import { Button } from "@/ui/Button";
+import { DateField } from "@/ui/DateField";
 import { Field } from "@/ui/Field";
 import { Outcome } from "@/ui/Figures";
 import { SectionTitle } from "@/ui/List";
@@ -35,6 +37,7 @@ export function PlanningSheet({ direction, budget }: PlanningSheetProps) {
   const [name, setName] = useState(budget?.name ?? "");
   const [limit, setLimit] = useState(budget ? inputAmount(Number(cents(budget.limit))) : "");
   const [period, setPeriod] = useState<string>(budget?.period ?? periodOptions[0].value);
+  const [anchor, setAnchor] = useState(budget?.period_anchor ?? calendarAnchor(madridDay(new Date())));
   const amount = parseAmountInput(limit);
   return (
     <Sheet
@@ -45,7 +48,7 @@ export function PlanningSheet({ direction, budget }: PlanningSheetProps) {
           grow
           label={save.pending ? (budget ? "Guardando…" : copy.submitting) : budget ? "Guardar cambios" : copy.submit}
           busy={save.pending}
-          onPress={() => save.run({ budget_id: budget?.id ?? "", name, limit, period })}
+          onPress={() => save.run({ budget_id: budget?.id ?? "", name, limit, period, period_anchor: anchor })}
         />
       }
     >
@@ -55,9 +58,11 @@ export function PlanningSheet({ direction, budget }: PlanningSheetProps) {
         <>
           <SectionTitle style={{ paddingTop: 20 }}>Se reinicia</SectionTitle>
           <Segmented label="Se reinicia" options={periodOptions} value={period} onChange={setPeriod} />
+          <DateField label="Contando desde" value={anchor} onChange={setAnchor} />
+          <Txt size={12} color={color.inkMuted} style={{ marginTop: 8 }}>{resetNote(period, anchor)}</Txt>
         </>
       ) : null}
-      {budget && direction === "spending" && period !== budget.period ? (
+      {budget && direction === "spending" && (period !== budget.period || anchor !== budget.period_anchor) ? (
         // What was spent in another period is only known by the API.
         <Txt size={13} color={color.inkMuted} style={{ marginTop: 14 }}>Al guardar se contará lo gastado en el nuevo periodo.</Txt>
       ) : budget && amount ? (

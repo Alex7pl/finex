@@ -28,7 +28,7 @@ test(
    CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid);
    CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, category_id uuid, "from" uuid, created_at timestamptz);
    CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid, account_id uuid, amount numeric(12,2), state text, budget_id uuid);
-   CREATE TEMP TABLE budgets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, name text, direction text DEFAULT 'spending', limit_amount numeric(12,2), period text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+   CREATE TEMP TABLE budgets (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, name text, direction text DEFAULT 'spending', limit_amount numeric(12,2), period text, period_anchor date NOT NULL DEFAULT '2026-01-01', created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
   `);
       await client`INSERT INTO accounts VALUES (${a}, ${user}), (${b}, ${user}), (${foreign}, ${other})`;
       const run = <A, E>(effect: Effect.Effect<A, E, BudgetRepository>) =>
@@ -78,10 +78,11 @@ test(
       await line("transfer", "2026-10-01T12:00:00Z", goal.id, "5.00");
       await line("expense", "2026-10-02T12:00:00Z", goal.id, "1.20");
       await line("income", "2026-10-02T12:00:00Z", goal.id, "4.00", "Pending");
+      const dayOf = (date: string) => (date.length === 7 ? `${date}-15` : date);
       const one = async (budget: string, month: string, accountId?: string) =>
         (
           await Effect.runPromise(
-            repo.list(user, { month, accountId, id: budget }),
+            repo.list(user, { date: dayOf(month), accountId, id: budget }),
           )
         )[0]!;
 
@@ -126,7 +127,7 @@ test(
         assert.equal(dto.direction, "saving");
       });
       const history = (budget: string, month: string, periods = 6, owner = user) =>
-        Effect.runPromise(repo.history(owner, { id: budget, month, periods }));
+        Effect.runPromise(repo.history(owner, { id: budget, date: dayOf(month), periods }));
       const sum = (rows: { amount: string }[]) =>
         rows.reduce((total, r) => total + Math.round(Number(r.amount) * 100), 0);
       await t.test("period bounds follow the window of the requested month", async () => {
@@ -174,16 +175,50 @@ test(
         assert.equal(sum(rows), 680);
         assert.deepEqual(await history(goal.id, "2026-10", 6, other), []);
       });
+      await t.test("periods count from the anchor, both ways, and keep its day after a shorter month", async () => {
+        const bounds = async (anchor: string, period: "monthly" | "quarterly" | "yearly", date: string) => {
+          await Effect.runPromise(repo.update(user, monthly.id, { period, period_anchor: anchor }));
+          const row = await one(monthly.id, date);
+          return [row.period_start, row.period_end];
+        };
+        for (const [anchor, period, date, start, end] of [
+          ["2026-11-25", "monthly", "2026-12-24", "2026-11-25", "2026-12-24"],
+          ["2026-11-25", "monthly", "2026-12-25", "2026-12-25", "2027-01-24"],
+          ["2026-11-25", "monthly", "2026-10-24", "2026-09-25", "2026-10-24"],
+          ["2026-01-31", "monthly", "2026-02-27", "2026-01-31", "2026-02-27"],
+          ["2026-01-31", "monthly", "2026-02-28", "2026-02-28", "2026-03-30"],
+          ["2026-01-31", "monthly", "2026-03-31", "2026-03-31", "2026-04-29"],
+          ["2026-11-25", "quarterly", "2027-02-24", "2026-11-25", "2027-02-24"],
+          ["2026-11-25", "quarterly", "2026-11-24", "2026-08-25", "2026-11-24"],
+          ["2026-11-25", "yearly", "2026-11-24", "2025-11-25", "2026-11-24"],
+          ["2024-02-29", "yearly", "2026-03-01", "2026-02-28", "2027-02-27"],
+        ] as const)
+          assert.deepEqual(await bounds(anchor, period, date), [start, end], `${anchor} ${period} ${date}`);
+        await bounds("2026-10-19", "monthly", "2026-10-19");
+        // The 0.01 of 1 October falls before the new start; the history is cut again from it.
+        assert.equal(budgetDto(await one(monthly.id, "2026-10-19"), "2026-10").current, "100.30");
+        assert.deepEqual(
+          (await history(monthly.id, "2026-10-19", 1)).filter((r) => r.kind === "previous"),
+          [{ kind: "previous", start: "2026-09-19", end: "2026-10-18", amount: "-0.01" }],
+        );
+      });
+      await t.test("resetting moves every cap of the user and nothing else", async () => {
+        assert.equal(await Effect.runPromise(repo.resetAll(other, "2026-12-24")), 0);
+        assert.equal(await Effect.runPromise(repo.resetAll(user, "2026-12-24")), 2);
+        assert.equal((await one(monthly.id, "2026-12-24")).period_start, "2026-12-24");
+        assert.equal((await one(quarterly.id, "2026-12-24")).period_end, "2027-03-23");
+        assert.equal((await one(goal.id, "2026-12-24")).period_anchor, "2026-01-01");
+      });
       await t.test("direction filter, ownership, update and delete", async () => {
         const goals = await Effect.runPromise(
-          repo.list(user, { month: "2026-10", direction: "saving" }),
+          repo.list(user, { date: "2026-10-15", direction: "saving" }),
         );
         assert.deepEqual(
           goals.map((g) => g.id),
           [goal.id],
         );
         assert.equal(
-          (await Effect.runPromise(repo.list(other, { month: "2026-10" })))
+          (await Effect.runPromise(repo.list(other, { date: "2026-10-15" })))
             .length,
           0,
         );

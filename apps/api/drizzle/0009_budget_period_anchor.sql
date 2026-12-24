@@ -1,0 +1,1 @@
+ALTER TABLE "budgets" ADD COLUMN "period_anchor" date DEFAULT '2026-01-01' NOT NULL;

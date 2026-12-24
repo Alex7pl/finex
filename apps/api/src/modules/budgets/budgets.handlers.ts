@@ -6,6 +6,7 @@ import {
   budgetHistory,
   createBudget,
   listBudgets,
+  resetBudgets,
   updateBudget,
   deleteBudget,
 } from "./budgets.service.js";
@@ -27,6 +28,11 @@ export function createBudgetRouter(run = runProtected) {
     "/",
     requireAllowedOrigin,
     makeHandler(run)((req) => createBudget(req.body)),
+  );
+  router.post(
+    "/reset",
+    requireAllowedOrigin,
+    makeHandler(run)(() => resetBudgets()),
   );
   router.patch(
     "/:id",

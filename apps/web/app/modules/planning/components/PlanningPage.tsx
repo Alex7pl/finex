@@ -1,5 +1,5 @@
 import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
-import { planningCopy } from "@finex/shared/planning/planning.copy.js";
+import { planningCopy, resetCopy } from "@finex/shared/planning/planning.copy.js";
 import {
   isFlagged,
   matchesStatus,
@@ -7,7 +7,7 @@ import {
   planningSummary,
   type ShelfStatus,
 } from "@finex/shared/planning/planning.metrics.js";
-import { ListIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, ListIcon, PlusIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { LevelOrb, PaintDefs } from "@/components/art/Paint.js";
@@ -24,6 +24,7 @@ import { PlanningDetail } from "./PlanningDetail.js";
 import {
   DeletePlanningDialog,
   PlanningFormDialog,
+  ResetPlanningDialog,
 } from "./PlanningDialogs.js";
 
 const cell =
@@ -35,7 +36,9 @@ export function PlanningPage({ data }: { data: PlanningData }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [dialog, setDialog] = useState<"create" | "delete" | "movement" | null>(null);
+  const [dialog, setDialog] = useState<
+    "create" | "delete" | "movement" | "reset" | "reset-all" | null
+  >(null);
   // Se guarda el que se edita: al cambiarlo puede dejar de cumplir el filtro y no estar a la vista.
   const [editing, setEditing] = useState<BudgetDto | null>(null);
   const closeDialog = useCallback(() => {
@@ -107,7 +110,17 @@ export function PlanningPage({ data }: { data: PlanningData }) {
               </h1>
               <p className="mt-1 text-sm text-ink-muted">{copy.description}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {direction === "spending" && items.some((budget) => budget.period) ? (
+                <button
+                  type="button"
+                  onClick={() => setDialog("reset-all")}
+                  className="action-secondary flex min-h-11 items-center gap-2 rounded-control px-4 text-sm font-medium"
+                >
+                  <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />
+                  {resetCopy.all}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setDialog("create")}
@@ -279,6 +292,7 @@ export function PlanningPage({ data }: { data: PlanningData }) {
                   today={today}
                   onAct={() => setDialog("movement")}
                   onEdit={() => setEditing(selected)}
+                  onReset={() => setDialog("reset")}
                   onDelete={() => setDialog("delete")}
                 />
               ) : (
@@ -296,15 +310,25 @@ export function PlanningPage({ data }: { data: PlanningData }) {
         onOpenProfile={() => setProfileOpen(true)}
       />
       {dialog === "create" ? (
-        <PlanningFormDialog direction={direction} onClose={closeDialog} onSaved={saved} />
+        <PlanningFormDialog
+          direction={direction}
+          today={today}
+          onClose={closeDialog}
+          onSaved={saved}
+        />
       ) : null}
       {editing ? (
         <PlanningFormDialog
           direction={direction}
           budget={editing}
+          today={today}
           onClose={closeDialog}
           onSaved={saved}
         />
+      ) : null}
+      {dialog === "reset-all" ? <ResetPlanningDialog onClose={closeDialog} /> : null}
+      {dialog === "reset" && selected ? (
+        <ResetPlanningDialog budget={selected} onClose={closeDialog} />
       ) : null}
       {dialog === "delete" && selected ? (
         <DeletePlanningDialog budget={selected} onClose={closeDialog} />

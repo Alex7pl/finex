@@ -77,3 +77,36 @@ export const periodOptions = [
 export const periodLabel = (period: string | null) =>
   periodOptions.find((option) => option.value === period)?.label ??
   "Sin reinicio";
+
+/** Any 1 January gives calendar months, quarters and years. */
+export const calendarAnchor = (today: string) => `${today.slice(0, 4)}-01-01`;
+
+const dayMonth = new Intl.DateTimeFormat("es-ES", {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+/** When a budget starts again, from the day its periods are counted from. */
+export function resetNote(period: string | null, anchor: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor)) return "";
+  const day = Number(anchor.slice(8));
+  const short = day > 28 ? ", o el último si el mes es más corto" : "";
+  if (period === "monthly")
+    return `Se reinicia el día ${day} de cada mes${short}.`;
+  const date = dayMonth.format(new Date(`${anchor}T00:00:00Z`));
+  return period === "quarterly"
+    ? `Se reinicia cada tres meses, contando desde el ${date}.`
+    : `Se reinicia cada año, el ${date}.`;
+}
+
+export const resetCopy = {
+  one: "Reiniciar presupuesto",
+  all: "Reiniciar todos",
+  allTitle: "Reiniciar todos los presupuestos",
+  submit: "Reiniciar hoy",
+  submitting: "Reiniciando…",
+  /** Sin nombre, habla de todos. */
+  body: (name?: string) =>
+    `${name ? `«${name}» empezará` : "Todos tus presupuestos empezarán"} hoy un periodo nuevo, y los siguientes se contarán desde esta fecha. ` +
+    "Los movimientos se conservan.",
+};
