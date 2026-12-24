@@ -11,6 +11,7 @@ Todas las rutas requieren sesión. POST, PATCH y DELETE requieren `Origin` o `Re
 | GET    | `/budgets/:id?month=2026-10`                                 | `BudgetDto`                                |
 | POST   | `/budgets`                                                   | Presupuesto creado con su resumen actual   |
 | PATCH  | `/budgets/:id`                                               | Presupuesto actualizado con su resumen     |
+| POST   | `/budgets/reset`                                             | `{ reset: 3 }`: empieza hoy un periodo en todos los topes con `period` |
 | DELETE | `/budgets/:id`                                               | `{ deleted: true }`                        |
 
 Crear:
@@ -24,13 +25,13 @@ Crear:
 }
 ```
 
-`name`, `direction` y `limit` son obligatorios. Los importes son strings decimales positivos de hasta 10 cifras enteras y 2 decimales (`numeric(12,2)`); números JSON, exponentes, negativos y precisión adicional se rechazan. `period` es `monthly`, `quarterly`, `yearly` o null (sin periodo: acumula desde siempre, lo habitual en un objetivo). PATCH admite cualquier subconjunto no vacío de los mismos campos; campos desconocidos se rechazan. Un cambio afecta a la definición para todos los periodos: no hay versiones.
+`name`, `direction` y `limit` son obligatorios. Los importes son strings decimales positivos de hasta 10 cifras enteras y 2 decimales (`numeric(12,2)`); números JSON, exponentes, negativos y precisión adicional se rechazan. `period` es `monthly`, `quarterly`, `yearly` o null (sin periodo: acumula desde siempre, lo habitual en un objetivo). `period_anchor` (`YYYY-MM-DD`, desde 1970) es el día desde el que se cuentan los periodos; por defecto, un 1 de enero, que da meses, trimestres y años naturales. Reiniciar un presupuesto es ponerle la fecha de hoy. PATCH admite cualquier subconjunto no vacío de los mismos campos; campos desconocidos se rechazan. Un cambio afecta a la definición para todos los periodos: no hay versiones.
 
 ## Qué cuenta
 
 Solo cuentan las líneas (splits) de movimientos vinculadas con `budget_id` al crear o repartir el movimiento (ver [transacciones](transactions-api.md)). Las categorías no influyen. Cada línea suma con signo: gasto negativo, ingreso y destino de transferencia positivos. Un tope informa `current = -neto`; un objetivo, `current = neto`. Solo las líneas `Completed` entran en `current`; las `Pending` se informan aparte en `pending`. Borrar un presupuesto deja sus líneas sin vínculo.
 
-`month` usa `YYYY-MM`, por defecto el mes actual en `Europe/Madrid`. La ventana es el periodo natural (mes, trimestre o año) que contiene ese mes, inclusiva al inicio y exclusiva al final, respetando el horario de verano; sin `period` no hay ventana. La fecha del movimiento es `transactions.created_at`. `accountId` limita el cómputo a las líneas de esa cuenta propia sin modificar el límite; una cuenta inexistente o ajena devuelve `400 ValidationError`. `direction` filtra el listado.
+`month` usa `YYYY-MM`, por defecto el mes actual en `Europe/Madrid`. Representa el día de hoy dentro de ese mes (el último si es más corto), y la ventana es el periodo que contiene ese día. Los periodos son meses de calendario enteros contados hacia delante y hacia atrás desde `period_anchor`: con 2026-11-25 y `monthly`, del 25 al 24; si el mes no tiene ese día, empieza el último. Nada se guarda al renovarse, y cambiar la fecha reparte de nuevo también los periodos anteriores. La ventana es inclusiva al inicio y exclusiva al final, respetando el horario de verano; sin `period` no hay ventana. La fecha del movimiento es `transactions.created_at`. `accountId` limita el cómputo a las líneas de esa cuenta propia sin modificar el límite; una cuenta inexistente o ajena devuelve `400 ValidationError`. `direction` filtra el listado.
 
 DTO:
 
@@ -41,6 +42,7 @@ DTO:
   "direction": "spending",
   "limit": "350.00",
   "period": "monthly",
+  "period_anchor": "2026-01-01",
   "month": "2026-10",
   "current": "125.30",
   "pending": "12.00",

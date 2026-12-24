@@ -16,7 +16,7 @@ import {
   type PlanningCard,
 } from "@finex/shared/planning/planning.metrics.js";
 import type { TransactionDto } from "@finex/shared/transactions/transactions.schema.js";
-import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { LevelOrb } from "@/components/art/Paint.js";
 import { kindColor } from "../../movements/components/MovementList.js";
@@ -32,6 +32,7 @@ export function PlanningDetail({
   today,
   onAct,
   onEdit,
+  onReset,
   onDelete,
 }: {
   budget: BudgetDto;
@@ -41,6 +42,7 @@ export function PlanningDetail({
   today: string;
   onAct: () => void;
   onEdit: () => void;
+  onReset: () => void;
   onDelete: () => void;
 }) {
   const copy = planningCopy[budget.direction];
@@ -94,6 +96,17 @@ export function PlanningDetail({
           >
             <PencilSimpleIcon size={16} aria-hidden="true" />
           </button>
+          {budget.direction === "spending" && budget.period ? (
+            <button
+              type="button"
+              onClick={onReset}
+              aria-label={`Reiniciar ${name}`}
+              title="Reiniciar"
+              className="action-secondary grid size-11 place-items-center rounded-control"
+            >
+              <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onDelete}

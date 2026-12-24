@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { z } from "zod";
 import { ValidationError } from "@finex/shared/errors.js";
+import { daysInMonth } from "@finex/shared/dates.js";
 import { cents } from "@/shared/money.js";
 export const nonNegativeMoney = z
   .string()
@@ -43,6 +44,11 @@ export function parse<T extends z.ZodType>(schema: T, raw: unknown) {
 /** Today in Europe/Madrid, `YYYY-MM-DD`. */
 export function currentDate() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+}
+/** The day whose period stands for `month`: today's day in that month, or its last one if it is shorter. */
+export function dayIn(month: string, today = currentDate()) {
+  const day = Math.min(Number(today.slice(8)), daysInMonth(month));
+  return `${month}-${String(day).padStart(2, "0")}`;
 }
 export function currentMonth() {
   return currentDate().slice(0, 7);

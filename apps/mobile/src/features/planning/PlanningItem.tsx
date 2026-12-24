@@ -26,6 +26,7 @@ import { color, gutter } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
 import { DeletePlanningSheet } from "./DeletePlanningSheet";
 import { PlanningSheet } from "./PlanningSheet";
+import { ResetPlanningSheet } from "./ResetPlanningSheet";
 
 /** The page of a budget or a goal. */
 export function PlanningItem({ id }: { id: string }) {
@@ -70,6 +71,14 @@ export function PlanningItem({ id }: { id: string }) {
             accessibilityLabel={`Editar ${look.name}`}
             onPress={() => openSheet(<PlanningSheet direction={budget.direction} budget={budget} />)}
           />
+          {!saving && budget.period ? (
+            <Button
+              kind="secondary"
+              icon="ArrowCounterClockwise"
+              accessibilityLabel={`Reiniciar ${look.name}`}
+              onPress={() => openSheet(<ResetPlanningSheet budget={budget} />)}
+            />
+          ) : null}
           <Button
             kind="secondary"
             icon="Trash"

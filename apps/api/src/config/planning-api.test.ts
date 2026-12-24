@@ -37,7 +37,7 @@ test("planning and category endpoints are mounted and protected in the real app"
       ["POST", "/debts"], ["PATCH", `/debts/${uuid}`], ["DELETE", `/debts/${uuid}`], ["POST", `/debts/${uuid}/accrue`],
       ["POST", "/incomes"], ["PATCH", `/incomes/${uuid}`], ["DELETE", `/incomes/${uuid}`], ["POST", `/incomes/${uuid}/accrue`],
       ["POST", "/categories"], ["PATCH", `/categories/${uuid}`], ["DELETE", `/categories/${uuid}`],
-      ["POST", "/budgets"], ["PATCH", `/budgets/${uuid}`], ["DELETE", `/budgets/${uuid}`],
+      ["POST", "/budgets"], ["POST", "/budgets/reset"], ["PATCH", `/budgets/${uuid}`], ["DELETE", `/budgets/${uuid}`],
       ["PATCH", `/transactions/${uuid}/category`],
     ]) {
       const response = await fetch(`${baseUrl}${path}`, {

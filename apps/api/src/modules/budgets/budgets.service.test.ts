@@ -11,6 +11,7 @@ import {
   updateBudget,
   deleteBudget,
 } from "./budgets.service.js";
+import { dayIn } from "./planning.validation.js";
 const id = "00000000-0000-4000-8000-000000000001";
 const user = { id, email: "test@example.com" };
 const row: BudgetSummary = {
@@ -20,6 +21,7 @@ const row: BudgetSummary = {
   direction: "spending",
   limit_amount: "0.30",
   period: "monthly",
+  period_anchor: "2026-01-01",
   net: "-0.10",
   pending_net: "-0.05",
   period_start: "2026-10-01",
@@ -28,14 +30,15 @@ const row: BudgetSummary = {
   updated_at: new Date(),
 };
 const repository: typeof BudgetRepository.Service = {
-  list: (owner, { month }) => {
+  list: (owner, { date }) => {
     assert.equal(owner, id);
-    assert.match(month, /^\d{4}-\d{2}$/);
+    assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
     return Effect.succeed([row]);
   },
   history: () => Effect.succeed([]),
   create: () => Effect.succeed(row),
   update: () => Effect.succeed(row),
+  resetAll: () => Effect.succeed(1),
   delete: () => Effect.succeed(true),
   ownsAccount: () => Effect.succeed(false),
 };
@@ -101,6 +104,8 @@ test("budget accepts explicit month and rejects malformed strict inputs", async 
     { about_type: "expense" },
     { direction: "income" },
     { period: "weekly" },
+    { period_anchor: "2026-02-30" },
+    { period_anchor: "1969-12-31" },
   ])
     assert.equal(
       (await run(createBudget({ name: "Food", limit: "1", ...extra })))._tag,
@@ -115,6 +120,11 @@ test("budget accepts explicit month and rejects malformed strict inputs", async 
     )._tag,
     "Right",
   );
+});
+test("a month stands for today's day in it, or its last one", () => {
+  assert.equal(dayIn("2026-12", "2026-12-24"), "2026-12-24");
+  assert.equal(dayIn("2026-11", "2026-12-24"), "2026-11-24");
+  assert.equal(dayIn("2026-02", "2026-12-31"), "2026-02-28");
 });
 test("budgets hide another owner's budget", async () => {
   const absent = {

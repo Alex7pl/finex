@@ -5,12 +5,13 @@ export type BudgetRow = typeof budgets.$inferSelect;
 export type BudgetWrite = Pick<
   BudgetRow,
   "name" | "direction" | "limit_amount" | "period"
->;
+> &
+  Partial<Pick<BudgetRow, "period_anchor">>;
 /** `net` and `pending_net` are signed sums of linked lines: expenses negative, income and transfers positive. */
 export type BudgetSummary = BudgetRow & {
   net: string;
   pending_net: string;
-  /** First and last day (Europe/Madrid) of the period containing the requested month; null without a period. */
+  /** First and last day (Europe/Madrid) of the period containing the requested date; null without a period. */
   period_start: string | null;
   period_end: string | null;
 };
@@ -22,7 +23,8 @@ export type BudgetHistoryRow = {
   amount: string;
 };
 export type BudgetListFilters = {
-  month: string;
+  /** Any day of the period, `YYYY-MM-DD`. */
+  date: string;
   accountId?: string;
   direction?: BudgetRow["direction"];
   id?: string;
@@ -36,7 +38,7 @@ export class BudgetRepository extends Context.Tag("BudgetRepository")<
     ) => Effect.Effect<BudgetSummary[], DatabaseError>;
     history: (
       user: string,
-      filters: { id: string; month: string; periods: number },
+      filters: { id: string; date: string; periods: number },
     ) => Effect.Effect<BudgetHistoryRow[], DatabaseError>;
     create: (
       user: string,
@@ -47,6 +49,11 @@ export class BudgetRepository extends Context.Tag("BudgetRepository")<
       id: string,
       data: Partial<BudgetWrite>,
     ) => Effect.Effect<BudgetRow | null, DatabaseError>;
+    /** Starts the period of every spending cap on `date`; returns how many. */
+    resetAll: (
+      user: string,
+      date: string,
+    ) => Effect.Effect<number, DatabaseError>;
     delete: (user: string, id: string) => Effect.Effect<boolean, DatabaseError>;
     ownsAccount: (
       user: string,

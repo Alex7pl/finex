@@ -3,6 +3,7 @@ import test from "node:test";
 import { failure, runner } from "../commands.fixtures.test-support.js";
 import { planningCommands } from "./planning.commands.js";
 import { emergency, groceries, laptop } from "./planning.fixtures.test-support.js";
+import { resetNote } from "./planning.copy.js";
 import { parseCreateForm } from "./planning.form.js";
 import { limitOutcome } from "./planning.metrics.js";
 
@@ -72,9 +73,32 @@ test("editing sends the period only for a spending budget and explains a missing
     ["PATCH", path, { name: "Portátil", limit: "1300.50" }],
     ["PATCH", path, { name: "Portátil", limit: "1300.50", period: "yearly" }],
   ]);
+  await edit({ period: "monthly", period_anchor: "2026-11-25" });
+  assert.deepEqual(calls.pop(), ["PATCH", path, { name: "Portátil", limit: "1300.50", period: "monthly", period_anchor: "2026-11-25" }]);
+  assert.equal((await edit({ period: "monthly", period_anchor: "25/11" })).ok, false);
   assert.equal((await edit({})).ok, false);
   assert.equal((await edit({ period: "yearly", budget_id: "nope" })).ok, false);
   assert.equal(calls.length, 2);
+});
+
+test("resetting counts from today in Madrid, one budget or all of them", async () => {
+  const { calls, run } = runner((path) => (path === "/budgets/reset" ? { reset: 2 } : groceries));
+  assert.deepEqual(await run(budgets["reset-budget"], { budget_id: groceries.id }), {
+    ok: true, message: "Supermercado reiniciado.", id: groceries.id,
+  });
+  assert.equal((await run(budgets["reset-budgets"], {})).ok, true);
+  assert.equal((await run(budgets["reset-budget"], { budget_id: "nope" })).ok, false);
+  assert.equal(calls.length, 2);
+  assert.match((calls[0]![2] as { period_anchor: string }).period_anchor, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(calls[1]!.slice(0, 2), ["POST", "/budgets/reset"]);
+});
+
+test("the form says when a budget starts again", () => {
+  assert.equal(resetNote("monthly", "2026-01-01"), "Se reinicia el día 1 de cada mes.");
+  assert.equal(resetNote("monthly", "2026-01-31"), "Se reinicia el día 31 de cada mes, o el último si el mes es más corto.");
+  assert.equal(resetNote("quarterly", "2026-11-25"), "Se reinicia cada tres meses, contando desde el 25 de noviembre.");
+  assert.equal(resetNote("yearly", "2026-11-25"), "Se reinicia cada año, el 25 de noviembre.");
+  assert.equal(resetNote("monthly", ""), "");
 });
 
 test("the outcome of a new amount says what is left, what is missing or that it is done", () => {

@@ -207,7 +207,8 @@ export interface PlanningDetail {
 
 function previousLabel(period: string | null, start: string) {
   if (period === "yearly") return start.slice(0, 4);
-  if (period === "quarterly")
+  // One that does not follow the calendar has no quarter number: the month it starts in.
+  if (period === "quarterly" && /-(01|04|07|10)-01$/.test(start))
     return `T${Math.floor((Number(start.slice(5, 7)) - 1) / 3) + 1}`;
   return monthOnly.format(new Date(utc(start)));
 }

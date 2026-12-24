@@ -199,6 +199,13 @@ test("quarterly periods count their own days and name previous quarters", () => 
   assert.deepEqual(detail.points.map((point) => point.x), [12, 47]);
   assert.deepEqual(detail.bars.map((bar) => bar.label), ["T3", "T4"]);
   assert.equal(detail.barsNote, "Te pasaste del límite en el periodo anterior.");
+  // Counted from the 25th they are not the quarters of the calendar.
+  const shifted = planningDetail(
+    { ...clothes, period_start: "2026-11-25", period_end: "2027-02-24" },
+    { ...history, period_start: "2026-11-25", points: [], previous: [{ start: "2026-08-25", end: "2026-11-24", amount: "0.00" }] },
+    today,
+  );
+  assert.deepEqual(shifted.bars.map((bar) => bar.label), ["ago", "nov"]);
 });
 
 test("outside the usual shape: figures that do not apply are left out", () => {
