@@ -1,4 +1,5 @@
 import { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import { BudgetList } from "@finex/shared/budgets/budgets.schema.js";
 import { CategoryDto } from "@finex/shared/categories/categories.schema.js";
 import { madridDay } from "@finex/shared/dates.js";
 import { SourceHistory, SourceList, type SourceKind } from "@finex/shared/ledger/ledger.schema.js";
@@ -64,11 +65,12 @@ export function createSourcesApi(client: ServerHttpClient) {
       const today = madridDay(now);
       const month = today.slice(0, 7);
       const other = kind === "income" ? "debt" : "income";
-      const [own, others, accounts, categories] = await Promise.all([
+      const [own, others, accounts, categories, budgets] = await Promise.all([
         read(`${sourcesCopy[kind].path}?month=${month}`, SourceList),
         read(`${sourcesCopy[other].path}?month=${month}`, SourceList),
         read("/accounts", Schema.Array(UpdatedAccount)),
         read("/categories", Schema.Array(CategoryDto)),
+        kind === "income" ? read("/budgets", BudgetList) : null,
       ]);
       const visible = own.items.filter(matchesStatus(status, month));
       // An old link, a deleted one or one hidden by the filter falls back to the first card.
@@ -88,6 +90,7 @@ export function createSourcesApi(client: ServerHttpClient) {
           movements: movements?.items ?? [],
           accounts: [...accounts],
           categories: [...categories],
+          budgets: budgets?.items ?? [],
         },
         headers,
       };

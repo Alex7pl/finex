@@ -2,6 +2,7 @@ import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import type { SourceDto } from "@finex/shared/ledger/ledger.schema.js";
 import { planningCopy } from "@finex/shared/planning/planning.copy.js";
 import { planningCard, type PlanningCard } from "@finex/shared/planning/planning.metrics.js";
+import { planBadge } from "@finex/shared/sources/planner.metrics.js";
 import { sourceCard, type SourceCard } from "@finex/shared/sources/sources.metrics.js";
 import type { OrbProps } from "@/ui/Orb";
 import { color } from "@/ui/theme";
@@ -20,6 +21,8 @@ export interface PlanLook {
   sub: string;
   line: string;
   pending: string | null;
+  /** How much of an income is shared out, on the shelf. */
+  note?: string;
 }
 
 export const tint = (alert: boolean | undefined) => (alert ? color.danger : color.petrol);
@@ -59,5 +62,6 @@ export function sourceLook(item: SourceDto, month: string): PlanLook {
     sub: card.sub,
     line: card.line,
     pending: null,
+    note: planBadge(item)?.text,
   };
 }

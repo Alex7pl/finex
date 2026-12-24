@@ -75,6 +75,33 @@ No se puede reducir el total de una deuda por debajo de lo que ya se ha devengad
 Para pagar/cobrar más tarde o repartir el cobro entre cuentas, usar
 [`PUT /transactions/:id/splits`](transactions-api.md). No se crea un segundo movimiento.
 
+## Reparto de un ingreso
+
+Cada ingreso guarda su reparto en la columna `plan` (JSONB, migración `0010_income_plan.sql`). Vale para todos
+los meses; dentro lleva el importe y los movimientos del mes en curso. Los tres endpoints devuelven el `SourceDto`.
+
+| Operación | Endpoint |
+| --- | --- |
+| Guardar el reparto | `PUT /incomes/:id/plan` |
+| Crear los movimientos del mes, pendientes | `POST /incomes/:id/plan/movements` |
+| Eliminar los que creó y siguen pendientes | `DELETE /incomes/:id/plan/movements` |
+
+```json
+{
+  "amount": "3000.00",
+  "stay": [{ "budget_id": "<uuid-objetivo>", "amount": "150.00" }],
+  "transfers": [
+    { "account_id": "<uuid-ahorro>", "amount": "600.00", "goals": [{ "budget_id": "<uuid-objetivo>", "amount": "400.00" }] }
+  ],
+  "budgets": [{ "budget_id": "<uuid-presupuesto>", "amount": "350.00" }]
+}
+```
+
+`amount` es lo que llega este mes; null usa el habitual. `stay` son los objetivos de lo que no se mueve.
+Las transferencias no pueden sumar más de lo que llega, y objetivos y presupuestos comparten otro límite igual.
+Guardar no comprueba esos dos límites, pero crear movimientos sí. Al cambiar el reparto, los movimientos
+pendientes se actualizan y los hechos no se tocan. Un cobro ya registrado no se repite.
+
 ## Progreso e historial
 
 Cada origen incluye `id`, `kind` (`debt` / `income`), datos comunes, `created_at`, `updated_at` y:

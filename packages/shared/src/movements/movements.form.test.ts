@@ -5,7 +5,6 @@ import type { TransactionDetail } from "../transactions/transactions.schema.js";
 import { dashboardFixture } from "../dashboard/dashboard.fixtures.test-support.js";
 import {
   addLine,
-  canAddLine,
   changeFrom,
   changeType,
   draftFrom,
@@ -68,7 +67,7 @@ test("a movement cannot be saved until the lines add up", () => {
   assert.match(bad({ date: "2999-01-01" }), /no puede ser futura/);
 });
 
-test("a transfer has one origin, distinct destinations and no category or pending lines", () => {
+test("a transfer has one origin, other destinations and no category; its lines may wait and share an account", () => {
   const transfer: MovementDraft = {
     type: "transfer", date: "2026-10-19", total: "500,00", description: "", from: a, category: null,
     lines: [line(b, "300", c, true), line(c)],
@@ -78,13 +77,13 @@ test("a transfer has one origin, distinct destinations and no category or pendin
     payload: {
       type: "transfer", date: "2026-10-19", amount: "500.00", description: null, from_account_id: a,
       splits: [
-        { account_id: b, amount: "300.00", budget_id: c },
-        { account_id: c, amount: "200.00", budget_id: null },
+        { account_id: b, amount: "300.00", budget_id: c, state: "Pending" },
+        { account_id: c, amount: "200.00", budget_id: null, state: "Completed" },
       ],
     },
   });
-  for (const lines of [[line(a, "300"), line(b)], [line(b, "300"), line(b)]])
-    assert.equal(movementPayload({ ...transfer, lines }).ok, false);
+  assert.equal(movementPayload({ ...transfer, lines: [line(b, "300", c), line(b)] }).ok, true);
+  assert.equal(movementPayload({ ...transfer, lines: [line(a, "300"), line(b)] }).ok, false);
   assert.equal(movementPayload({ ...transfer, from: "" }).ok, false);
 });
 
@@ -167,17 +166,15 @@ test("a new draft starts on the first account and changing its type drops what d
   assert.deepEqual([income.category, income.lines], [null, [line(a, "", "", true)]]);
   const saving = { ...pending, lines: [line(a, "", goals[0]!.id, true)] };
   const transfer = changeType(saving, "transfer", ids, [...budgets, ...goals]);
-  assert.deepEqual(transfer.lines, [line(b, "", goals[0]!.id)]);
+  assert.deepEqual(transfer.lines, [line(b, "", goals[0]!.id, true)]);
   assert.equal(newDraft([]).from, "");
 });
 
-test("a transfer never comes back to its origin and has one line per account", () => {
+test("a transfer never comes back to its origin, and its lines start on accounts without one", () => {
   let draft = changeType(newDraft(ids), "transfer", ids, []);
   draft = addLine(draft, ids);
   assert.deepEqual(draft.lines.map((item) => item.account), [b, c]);
-  assert.equal(canAddLine(draft, ids), false);
   assert.deepEqual(changeFrom(draft, b, ids).lines.map((item) => item.account), [a, c]);
-  assert.equal(canAddLine(newDraft(ids), ids), true);
 });
 
 test("the form says what is missing, and an edit how the accounts end", () => {

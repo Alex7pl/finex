@@ -24,7 +24,7 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       CREATE TEMP TABLE accounts (id uuid PRIMARY KEY, user_id uuid, name text, color text);
       CREATE TEMP TABLE categories (id uuid PRIMARY KEY, user_id uuid, kind text, name text, emoji text, color text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE debts (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), quota numeric(12,2), capital numeric(12,2), interests numeric(12,2), time_limit timestamptz, is_active boolean, interest_rate numeric(5,2), payment_type text DEFAULT 'installments', created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
-      CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), amount numeric(12,2), is_active boolean, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+      CREATE TEMP TABLE incomes (id uuid PRIMARY KEY, user_id uuid, name text NOT NULL, account_id uuid REFERENCES accounts(id), category_id uuid REFERENCES categories(id), amount numeric(12,2), is_active boolean, plan jsonb, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
       CREATE TEMP TABLE budgets (id uuid PRIMARY KEY, user_id uuid, name text, direction text);
       CREATE TEMP TABLE transactions (id uuid PRIMARY KEY, user_id uuid, type text, description text, category_id uuid, amount numeric(12,2), "from" uuid, debt_id uuid REFERENCES debts(id) ON DELETE SET NULL, income_id uuid REFERENCES incomes(id) ON DELETE SET NULL, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), interest_amount numeric(12,2));
       CREATE TEMP TABLE transactions_splits (id uuid PRIMARY KEY, transaction_id uuid REFERENCES transactions(id) ON DELETE CASCADE, account_id uuid REFERENCES accounts(id), amount numeric(12,2), state text, budget_id uuid REFERENCES budgets(id) ON DELETE SET NULL);
@@ -152,7 +152,6 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       await rejected(transfer(foreign, [{ account_id: a, amount: "1" }]));
       await rejected(transfer(a, [{ account_id: b, amount: "1" }], other));
       await rejected(transfer(a, [{ account_id: a, amount: "1" }]));
-      await rejected(transfer(a, [{ account_id: b, amount: "0.50" }, { account_id: b, amount: "0.50" }]));
       await rejected(transfer(a, [{ account_id: b, amount: "0.50" }, { account_id: c, amount: "0.40" }]));
       await rejected(transfer(a, [{ account_id: b, amount: "1", budget_id: cap }]));
       assert.equal((await client`SELECT count(*)::int AS n FROM transactions`)[0]!.n, before);
@@ -321,6 +320,88 @@ test("ledger accrual, settlement, debt progress and history use owned, balanced 
       await run(repo.accrue(user, "debt", debt, {}));
       await run(repo.accrue(user, "debt", debt, { amount: "1000.00" }));
       assert.deepEqual(await run(repo.history(user, "debt", debt)), [{ month, accrued: "1500.00", settled: "0.00", interest: "50.00" }]);
+    });
+    await t.test("the plan of an income creates, updates and removes its pending movements, and never touches what is done", async () => {
+      const [c, trip, house, goal, cap] = [id(13), id(63), id(64), id(65), id(66)];
+      await client`INSERT INTO budgets VALUES (${trip}, ${user}, 'Japan', 'saving'), (${house}, ${user}, 'House', 'saving'), (${goal}, ${user}, 'Trip', 'saving'), (${cap}, ${user}, 'Food', 'spending')`;
+      const source = await run(repo.save(user, "income", { name: "Pay", amount: "2000", account_id: a, category_id: income, is_active: true }));
+      const get = async (one = source) => Schema.decodeUnknownSync(SourceDto)((await run(repo.list(user, "income", one)))[0]);
+      const part = (budget_id: string, amount: string) => ({ budget_id, amount });
+      const plan = {
+        amount: null as string | null, stay: [part(goal, "100.00")],
+        transfers: [{ account_id: b, amount: "400.00", goals: [part(trip, "200.00")] }, { account_id: c, amount: "300.00", goals: [] }],
+        budgets: [part(cap, "650.00")],
+      };
+      const lines = async (movement: string) => (await run(transactions.findById(user, movement)))!.splits
+        .map((s) => `${s.account.id === a ? "a" : s.account.id === b ? "b" : "c"} ${s.amount.replace("-", "")} ${s.budget?.name ?? "-"} ${s.state}`).sort();
+      assert.equal((await get()).plan, null);
+      await run(repo.savePlan(user, source, plan));
+      let now = await get();
+      const { amount: _amount, ...stored } = plan;
+      assert.deepEqual(now.plan, { ...stored, month: { amount: null, income: null, transfers: [] } });
+      assert.equal(now.transaction_count, 0);
+
+      // One payment with what stays inside, plus one transfer per account; asking again repeats nothing.
+      await run(repo.createPlanMovements(user, source));
+      await run(repo.createPlanMovements(user, source));
+      now = await get();
+      const paid = now.plan!.month.income!, moves = () => now.plan!.month.transfers;
+      assert.deepEqual([now.transaction_count, now.pending_amount, paid.state, paid.made], [1, "2000.00", "Pending", true]);
+      assert.deepEqual(await lines(paid.id), ["a 100.00 Trip Pending", "a 1900.00 - Pending"]);
+      assert.deepEqual(moves().map((m) => [m.account_id, m.state]), [[b, "Pending"], [c, "Pending"]]);
+      const [toB, toC] = moves().map((m) => m.id) as [string, string];
+      assert.deepEqual(await lines(toB), ["b 200.00 - Pending", "b 200.00 Japan Pending"]);
+
+      // Once made, a transfer is settled whole and closed; the pending ones follow the plan.
+      await run(repo.settle(user, toB, [{ account_id: b, amount: "200", budget_id: trip, state: "Completed" }, { account_id: b, amount: "200", state: "Completed" }]));
+      await rejected(repo.settle(user, toC, [{ account_id: a, amount: "300", state: "Completed" }]));
+      await rejected(repo.savePlan(user, source, { ...plan, transfers: [plan.transfers[1]!] }));
+      await run(repo.savePlan(user, source, { ...plan, amount: "2100.00", stay: [part(goal, "150.00")], transfers: [plan.transfers[0]!, { account_id: c, amount: "350.00", goals: [part(house, "350.00")] }] }));
+      assert.deepEqual(await lines(paid.id), ["a 150.00 Trip Pending", "a 1950.00 - Pending"]);
+      assert.deepEqual(await lines(toC), ["c 350.00 House Pending"]);
+      assert.deepEqual(await lines(toB), ["b 200.00 - Completed", "b 200.00 Japan Completed"]);
+
+      // A plan that exceeds what arrives is kept, but moves nothing until it fits.
+      await run(repo.savePlan(user, source, { ...plan, amount: "500.00" }));
+      assert.deepEqual(await lines(toC), ["c 350.00 House Pending"]);
+      await rejected(repo.createPlanMovements(user, source));
+      await run(repo.savePlan(user, source, { ...plan, transfers: [plan.transfers[0]!] }));
+      now = await get();
+      assert.deepEqual(moves().map((m) => [m.id, m.state]), [[toB, "Completed"]]);
+      assert.equal(await run(transactions.findById(user, toC)), null);
+
+      // Undoing leaves what is done, and what is deleted elsewhere disappears from the plan.
+      await run(repo.deletePlanMovements(user, source));
+      now = await get();
+      assert.deepEqual([now.transaction_count, now.plan!.month.income, moves().length], [0, null, 1]);
+      await client`DELETE FROM budgets WHERE id = ${trip}`;
+      await run(repo.deleteMovement(user, toB));
+      now = await get();
+      assert.deepEqual([now.plan!.transfers[0]!.goals, moves()], [[], []]);
+
+      // Already received by hand: the payment is not repeated, it only learns its goals.
+      const received = await run(repo.accrue(user, "income", source, { amount: "1800.00", splits: [{ account_id: a, amount: "1800.00", state: "Completed" }] }));
+      await run(repo.createPlanMovements(user, source));
+      now = await get();
+      assert.deepEqual([now.transaction_count, now.plan!.month.income], [1, { id: received, state: "Completed", made: false }]);
+      assert.deepEqual(await lines(received), ["a 100.00 Trip Completed", "a 1700.00 - Completed"]);
+
+      // Arriving at the account of a transfer leaves the transfer out, and its goals stay there.
+      await run(repo.save(user, "income", { account_id: b }, source));
+      now = await get();
+      assert.deepEqual([now.plan!.transfers, moves()], [[], []]);
+
+      // Another month starts with the same plan and no movements.
+      await client`UPDATE incomes SET plan = jsonb_set(plan, '{month,key}', '"2020-01"') WHERE id = ${source}`;
+      assert.deepEqual((await get()).plan!.month, { amount: null, income: null, transfers: [] });
+
+      for (const bad of [{ transfers: [{ account_id: foreign, amount: "1", goals: [] }] }, { transfers: [{ account_id: b, amount: "1", goals: [] }] },
+        { stay: [part(foreignGoal, "1")] }, { stay: [part(cap, "1")], budgets: [] }, { budgets: [part(house, "1")] }]) {
+        await rejected(repo.savePlan(user, source, { amount: null, stay: [], transfers: [], budgets: [], ...bad }));
+      }
+      for (const call of [repo.savePlan(other, source, plan), repo.createPlanMovements(other, source), repo.deletePlanMovements(other, source)]) await rejected(call, "SourceNotFound");
+      await run(repo.save(user, "income", { is_active: false }, source));
+      await rejected(repo.createPlanMovements(user, source));
     });
   } finally { await client.end(); }
 });

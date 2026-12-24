@@ -1,5 +1,6 @@
 import { fallbackAccountColor } from "@finex/shared/accounts/accounts.form.js";
 import { formatMoney } from "@finex/shared/money.js";
+import { settleCopy } from "@finex/shared/movements/movements.commands.js";
 import {
   balanceEffects,
   endpoints,
@@ -78,8 +79,6 @@ export function MovementDetail({
       { method: "post", action: "/movements" },
     );
   const { from, to } = endpoints(movement);
-  const settleLabel =
-    movement.kind === "income" ? "Marcar como cobrado" : "Marcar como pagado";
   const categories = data.categories.filter((category) => category.kind === movement.kind);
 
   return (
@@ -179,8 +178,7 @@ export function MovementDetail({
                   </span>
                 )}
               </div>
-              {/* La API solo deja completar líneas de ingresos y gastos. */}
-              {line.state === "Pending" && movement.kind !== "transfer" ? (
+              {line.state === "Pending" ? (
                 <button
                   type="button"
                   disabled={pending}
@@ -188,7 +186,7 @@ export function MovementDetail({
                   className="action-secondary flex min-h-[42px] items-center gap-2 self-start rounded-control px-3.5 text-[13px] font-medium disabled:opacity-50"
                 >
                   <CheckIcon aria-hidden="true" size={16} />
-                  {settleLabel}
+                  {settleCopy[movement.kind]}
                 </button>
               ) : null}
             </li>

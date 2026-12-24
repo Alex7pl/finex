@@ -1,4 +1,5 @@
 import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import type { CategoryDto } from "@finex/shared/categories/categories.schema.js";
 import type {
   SourceDto,
@@ -25,4 +26,6 @@ export interface SourcesData {
   today: string;
   accounts: UpdatedAccount[];
   categories: CategoryDto[];
+  /** Presupuestos y objetivos, para repartir un ingreso; en deudas, ninguno. */
+  budgets: readonly BudgetDto[];
 }

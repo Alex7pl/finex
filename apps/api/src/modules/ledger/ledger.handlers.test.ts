@@ -24,14 +24,18 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
     interest_total: null, interest_paid: null, installments_left: null, end_month: null, next_interest: null, payoff_amount: null,
     month_accrued_amount: "0.00", month_settled_amount: "0.00",
     accrued_amount: "0.00", settled_amount: "0.00", pending_amount: "0.00", total_amount: null, remaining_amount: null,
-    transaction_count: 0, created_at: "2026-10-28T00:00:00Z", updated_at: "2026-10-28T00:00:00Z" };
+    transaction_count: 0, plan: null, created_at: "2026-10-28T00:00:00Z", updated_at: "2026-10-28T00:00:00Z" };
+  let planned = false;
   const movement = { id: uuid, amount: "850.00", debt_id: uuid, income_id: null };
   const repo: typeof LedgerRepository.Service = {
-    list: (owner, kind, _id, month) => { assert.equal(owner, uuid); months.push(month); return Effect.succeed(kind === "debt" ? [{ ...source, kind }] : []); },
+    list: (owner, kind, _id, month) => { assert.equal(owner, uuid); months.push(month); return Effect.succeed(kind === "debt" || planned ? [{ ...source, kind }] : []); },
     history: (owner, kind, id) => { assert.equal(owner, uuid); assert.equal(id, uuid); return Effect.succeed([{ month: "2026-12", accrued: "850.00", settled: "0.00", interest: "0.00" }]); },
     save: (owner, kind, data, id) => { assert.equal(owner, uuid); calls.push({ method: id ? "patch" : kind, data }); return Effect.succeed(uuid); },
     delete: () => Effect.fail(new SourceNotFound({ id: uuid })),
     accrue: (owner, kind, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: `accrue-${kind}`, data }); return Effect.succeed(uuid); },
+    savePlan: (owner, id, data) => { assert.deepEqual([owner, id], [uuid, uuid]); calls.push({ method: "plan", data }); return Effect.void; },
+    createPlanMovements: (owner, id) => { assert.deepEqual([owner, id], [uuid, uuid]); calls.push({ method: "plan-create", data: null }); return Effect.void; },
+    deletePlanMovements: (owner, id) => { assert.deepEqual([owner, id], [uuid, uuid]); calls.push({ method: "plan-delete", data: null }); return Effect.void; },
     createMovement: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "movement", data }); return Effect.succeed(uuid); },
     createTransfer: (owner, data) => { assert.equal(owner, uuid); calls.push({ method: "transfer", data }); return Effect.succeed(uuid); },
     updateMovement: (owner, id, data) => { assert.equal(owner, uuid); assert.equal(id, uuid); calls.push({ method: "update", data }); return Effect.void; },
@@ -80,6 +84,16 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
     assert.equal((calls.at(-1)?.data as { date: string }).date, "2026-01-31");
     assert.deepEqual((await request("DELETE", `/transactions/${uuid}`, {})).body, { deleted: true });
     assert.equal(calls.at(-1)?.method, "delete");
+    planned = true;
+    const plan = { amount: null, stay: [], transfers: [{ account_id: destination, amount: "0", goals: [] }], budgets: [] };
+    assert.equal((await request("PUT", `/incomes/${uuid}/plan`, plan)).status, 200);
+    assert.deepEqual(calls.at(-1), { method: "plan", data: plan });
+    Schema.decodeUnknownSync(SourceDto)((await request("POST", `/incomes/${uuid}/plan/movements`, {})).body);
+    assert.equal((await request("DELETE", `/incomes/${uuid}/plan/movements`, {})).status, 200);
+    assert.deepEqual(calls.slice(-2).map(({ method }) => method), ["plan-create", "plan-delete"]);
+    // Only incomes are shared out.
+    assert.equal((await fetch(`http://127.0.0.1:${port}/debts/${uuid}/plan/movements`, { method: "POST", headers: { origin: "http://localhost:5173" } })).status, 404);
+    planned = false;
     const before = calls.length;
     for (const [method, path, body] of [
       ["POST", "/transactions", { type: "expense", amount: "849", splits }],
@@ -93,6 +107,8 @@ test("source and movement HTTP writes preserve strict inputs, ownership context 
       ["PUT", `/transactions/${uuid}`, { ...edit, date: "2026-02-30" }],
       ["PUT", `/transactions/${uuid}`, { ...edit, debt_id: uuid }],
       ["DELETE", "/transactions/not-a-uuid", {}],
+      ["PUT", `/incomes/${uuid}/plan`, { ...plan, amount: "0" }],
+      ["PUT", `/incomes/${uuid}/plan`, { ...plan, month: null }],
       ["POST", "/incomes", { name: "Salary", amount: "1", account_id: uuid, capital: "1" }],
       ["PATCH", `/debts/${uuid}`, {}], ["POST", "/debts/not-a-uuid/accrue", {}],
     ] as const) assert.equal((await request(method, path, body)).status, 400);

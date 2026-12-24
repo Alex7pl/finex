@@ -42,6 +42,20 @@ test("accepting a pending line resends every line with its budget and only chang
   assert.equal(calls.length, 3);
 });
 
+test("money that arrives at an account is settled whole, whatever its lines count towards", async () => {
+  const [first, second] = movement.splits;
+  const waiting = { ...second!, amount: "40.00" };
+  const states = async (kind: "income" | "transfer", fields: Record<string, string>) => {
+    const { calls, run } = runner(() => ({ ...movement, type: kind, kind, state: "Pending",
+      splits: [waiting, { ...waiting, id: movementId, budget: null }, { ...first!, amount: "60.00", state: "Pending" }] }));
+    const { message } = await run(movementsCommands.settle, { movement_id: movementId, ...fields });
+    const body = calls[1]![2] as { splits: { state: string }[] };
+    return [message, ...body.splits.map((line) => line.state)];
+  };
+  assert.deepEqual(await states("income", { line_id: second!.id }), ["Marcado como cobrado.", "Completed", "Completed", "Pending"]);
+  assert.deepEqual(await states("transfer", {}), ["Marcado como hecho.", "Completed", "Completed", "Completed"]);
+});
+
 test("creating a movement validates the draft before calling the API and explains its failures", async () => {
   let status = 0;
   const { calls, run } = runner(() => {

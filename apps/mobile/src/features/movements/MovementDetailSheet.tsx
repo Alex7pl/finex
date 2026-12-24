@@ -1,5 +1,5 @@
 import { formatMoney } from "@finex/shared/money.js";
-import { movementsCommands } from "@finex/shared/movements/movements.commands.js";
+import { movementsCommands, settleCopy } from "@finex/shared/movements/movements.commands.js";
 import {
   balanceEffects,
   endpoints,
@@ -76,11 +76,11 @@ function Detail({ movement }: { movement: TransactionDetail }) {
                 </Txt>
                 <Txt size={12} color={done ? color.petrol : color.danger}>{done ? "Completado" : "Pendiente"}</Txt>
               </View>
-              {done || kind === "transfer" ? null : (
+              {done ? null : (
                 <Button
                   kind="secondary"
                   icon="Check"
-                  label={kind === "income" ? "Marcar como cobrado" : "Marcar como pagado"}
+                  label={settleCopy[kind]}
                   disabled={settle.pending}
                   onPress={() => settle.run({ movement_id: movement.id, line_id: line.id })}
                   style={styles.settle}

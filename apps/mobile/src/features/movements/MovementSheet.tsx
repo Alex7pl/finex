@@ -6,7 +6,6 @@ import { decimal, formatMoney } from "@finex/shared/money.js";
 import { movementsCommands } from "@finex/shared/movements/movements.commands.js";
 import {
   addLine,
-  canAddLine,
   changeFrom,
   changeType,
   draftFrom,
@@ -150,14 +149,12 @@ function MovementForm({ accounts, budgets, initial, movement, debt }: MovementFo
             )
           }
         />
-        {isTransfer ? null : (
-          <Toggle
-            label="Pendiente"
-            hint="El saldo no cambia hasta que lo completes"
-            value={line.pending}
-            onChange={(pending) => updateLine(index, { pending })}
-          />
-        )}
+        <Toggle
+          label="Pendiente"
+          hint="El saldo no cambia hasta que lo completes"
+          value={line.pending}
+          onChange={(pending) => updateLine(index, { pending })}
+        />
       </LineFrame>
     );
   };
@@ -217,7 +214,6 @@ function MovementForm({ accounts, budgets, initial, movement, debt }: MovementFo
         kind="secondary"
         icon="Plus"
         label="Dividir en otra línea"
-        disabled={!canAddLine(draft, accounts)}
         onPress={() => setDraft(addLine(draft, accounts))}
         style={{ marginTop: 16 }}
       />

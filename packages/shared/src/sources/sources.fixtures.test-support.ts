@@ -21,7 +21,7 @@ export function source(
     pending_amount: "0.00", total_amount: null, remaining_amount: null, interest_total: null,
     interest_paid: null, installments_left: null, end_month: null, next_interest: null,
     payoff_amount: null, month_accrued_amount: "0.00", month_settled_amount: "0.00",
-    transaction_count: 0, created_at: "2026-01-10T10:00:00.000Z",
+    transaction_count: 0, plan: null, created_at: "2026-01-10T10:00:00.000Z",
     updated_at: "2026-01-10T10:00:00.000Z", ...extra,
   };
 }

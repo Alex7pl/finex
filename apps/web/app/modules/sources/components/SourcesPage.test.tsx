@@ -32,6 +32,7 @@ const page = (overrides: Partial<SourcesData>): SourcesData => ({
   today,
   accounts: dashboardFixture.accounts,
   categories: [],
+  budgets: [],
   ...overrides,
 });
 const render = (data: SourcesData) =>
@@ -78,6 +79,39 @@ test("Fixed incomes page: only incomes, summary, every status in words and the i
   assert.match(html, /<a(?=[^>]*href="\/incomes")(?=[^>]*aria-current="page")/);
   assert.doesNotMatch(html, /<a(?=[^>]*href="\/debts")(?=[^>]*aria-current="page")/);
   assert.match(html, new RegExp(`<a(?=[^>]*selected=${salary.id})(?=[^>]*aria-current="true")`));
+});
+
+test("the income planner shows both limits, what stays, each transfer with its goals and what it will create", () => {
+  const [main, other] = dashboardFixture.accounts;
+  const goal = dashboardFixture.goals[0]!;
+  const cap = dashboardFixture.budgets[0]!;
+  const destination = { ...(other ?? main!), id: "00000000-0000-4000-8000-000000000950", name: "Inversión" };
+  const plan = {
+    stay: [], budgets: [{ budget_id: cap.id, amount: "100.00" }],
+    transfers: [{ account_id: destination.id, amount: "400.00", goals: [{ budget_id: goal.id, amount: "200.00" }] }],
+    month: { amount: null, income: null, transfers: [] as { account_id: string; id: string; state: "Pending" | "Completed" }[] },
+  };
+  const item = { ...dividends, amount: "1000.00", account_id: main!.id };
+  const planned = (change: Partial<typeof plan>, extra = {}) =>
+    render(page({
+      items: [{ ...item, plan: { ...plan, ...change }, ...extra }], selected: item.id, history: empty(item),
+      accounts: [main!, destination], budgets: [goal, cap],
+    }));
+  has(planned({}), [
+    "Reparto de diciembre", "Llega este mes", "400 € de 1000 €", "Se quedan 600 €", "300 € de 1000 €", "Asignado 30 %",
+    `Se queda en ${main!.name}`, "600 € sin objetivo", "Transferencia desde", 'aria-label="Parte de Inversión"',
+    "200 € en objetivos", goal.name!, cap.name!, "El cobro de 1000 € y 1 transferencia por 400 €", "Crear 2 movimientos pendientes",
+  ]);
+  const over = planned({ budgets: [{ budget_id: cap.id, amount: "900.00" }] });
+  has(over, ["Este mes no llega para todo.", "Asignas 100 € de más.", "Reducir todo en proporción"]);
+  assert.match(over, /<button(?=[^>]*disabled)[^>]*>Crear 2 movimientos/);
+  const waiting = planned({ month: { amount: null, income: null, transfers: [{ account_id: destination.id, id: salary.id, state: "Pending" }] } });
+  has(waiting, ["Marcar hecho", "Eliminar los pendientes", "Crear 1 movimiento pendiente"]);
+  // Hecha: ni se mueve ni se quita.
+  lacks(planned({ month: { amount: null, income: null, transfers: [{ account_id: destination.id, id: salary.id, state: "Completed" }] } }),
+    ["Marcar hecho", 'aria-label="Parte de Inversión"', "Quitar Inversión", "Eliminar los pendientes"]);
+  has(planned({}, { is_active: false }), ["Este ingreso está en pausa"]);
+  lacks(render(page({ kind: "debt", items: debts, others: incomes, selected: mortgage.id, history: mortgageHistory })), ["Reparto de"]);
 });
 
 test("a pending income offers to settle it from the main action and from its row", () => {

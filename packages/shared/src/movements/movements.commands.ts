@@ -11,6 +11,13 @@ const review =
   "No se pudo guardar el movimiento. Revisa las cuentas, los importes y a qué presupuesto u objetivo cuenta cada línea.";
 const nameHelp = "Ponle a la categoría un nombre de hasta 100 caracteres.";
 
+/** Lo que se hace con una línea pendiente, según el movimiento. */
+export const settleCopy = {
+  income: "Marcar como cobrado",
+  expense: "Marcar como pagado",
+  transfer: "Marcar como hecho",
+} as const;
+
 const setCategory = (category_id: string | null) => ({
   method: "PATCH" as const,
   body: { category_id },
@@ -50,27 +57,33 @@ export const movementsCommands = {
     return done("Movimiento eliminado.");
   }),
 
-  /* Marca como cobrada o pagada una línea pendiente. */
+  /* Marca como hecha una línea pendiente, o todas si no se dice cuál. */
   settle: command({ 400: "No se pudo completar esa línea.", 404: gone }, async (send, form) => {
     const id = text(form, "movement_id");
     if (!isUuid(id)) return refuse(notFound);
     const lineId = text(form, "line_id");
     const movement = await send(`/transactions/${id}`, TransactionDetail);
-    if (!movement.splits.some((line) => line.id === lineId && line.state === "Pending"))
-      return refuse("Esa línea ya estaba completada.");
-    // La API sustituye todas las líneas: se reenvían tal cual, con su presupuesto, y solo cambia la elegida.
+    const chosen = movement.splits.find((line) => line.id === lineId);
+    // Lo que llega a una cuenta llega de una vez, aunque sus líneas cuenten para objetivos distintos.
+    const together = (line: (typeof movement.splits)[number]) =>
+      !lineId ||
+      line.id === lineId ||
+      (movement.kind !== "expense" && line.account.id === chosen?.account.id);
+    if (!(lineId ? chosen?.state === "Pending" : movement.state !== "Completed"))
+      return refuse("Ya estaba completado.");
+    // La API sustituye todas las líneas: se reenvían tal cual, con su presupuesto.
     await send(`/transactions/${id}/splits`, TransactionDetail, {
       method: "PUT",
       body: {
         splits: movement.splits.map((line) => ({
           account_id: line.account.id,
           amount: line.amount.replace(/^-/, ""),
-          state: line.id === lineId ? "Completed" : line.state,
+          state: together(line) ? "Completed" : line.state,
           budget_id: line.budget?.id ?? null,
         })),
       },
     });
-    return done(movement.kind === "income" ? "Marcado como cobrado." : "Marcado como pagado.");
+    return done(`${settleCopy[movement.kind]}.`.replace("Marcar", "Marcado"));
   }),
 
   "set-category": command(

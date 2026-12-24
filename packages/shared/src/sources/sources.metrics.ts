@@ -184,8 +184,9 @@ const live = (month: string) => (item: SourceDto) =>
 export const monthlySum = (items: readonly SourceDto[], month: string) =>
   items.filter(live(month)).reduce((sum, item) => sum + c(item.amount), 0);
 
-/** Lo que se registra con un pago normal: la cuota, o lo que queda si es menos. */
+/** Lo que se registra con un pago normal: la cuota, o lo que queda si es menos. Un ingreso, lo que se espera este mes. */
 export function usualPayment(item: SourceDto) {
+  if (item.plan?.month.amount) return c(item.plan.month.amount);
   if (item.payoff_amount === null) return c(item.amount);
   const payoff = c(item.payoff_amount);
   return item.amount === null ? payoff : Math.min(c(item.amount), payoff);

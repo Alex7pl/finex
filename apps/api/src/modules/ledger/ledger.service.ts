@@ -5,7 +5,7 @@ import { SourceNotFound, type SourceKind } from "@finex/shared/ledger/ledger.sch
 import { TransactionRepository } from "../transactions/transactions.repository.js";
 import { invalid, parse } from "../budgets/planning.validation.js";
 import { LedgerRepository } from "./ledger.repository.js";
-import { accrualInput, createMovementInput, debtInput, debtPatch, incomeInput, incomePatch, settlementInput, sourceQuery } from "./ledger.validation.js";
+import { accrualInput, createMovementInput, debtInput, debtPatch, incomeInput, incomePatch, incomePlanInput, settlementInput, sourceQuery } from "./ledger.validation.js";
 
 export function listSources(kind: SourceKind, rawId?: unknown, rawQuery: unknown = {}) {
   return Effect.gen(function* () {
@@ -41,6 +41,26 @@ export function saveSource(kind: SourceKind, raw: unknown, rawId?: unknown) {
     return rows[0];
   });
 }
+/** Runs one of the operations on the plan of an income and answers with the income as it is left. */
+function changePlan(rawId: unknown, change: (repo: typeof LedgerRepository.Service, user: string, id: string) => ReturnType<typeof LedgerRepository.Service.createPlanMovements>) {
+  return Effect.gen(function* () {
+    const user = yield* CurrentUser;
+    const repo = yield* LedgerRepository;
+    const id = yield* parse(z.uuid(), rawId);
+    yield* change(repo, user.id, id);
+    const rows = yield* repo.list(user.id, "income", id);
+    if (!rows[0]) return yield* Effect.fail(new SourceNotFound({ id }));
+    return rows[0];
+  });
+}
+export function savePlan(rawId: unknown, raw: unknown) {
+  return Effect.gen(function* () {
+    const plan = yield* parse(incomePlanInput, raw);
+    return yield* changePlan(rawId, (repo, user, id) => repo.savePlan(user, id, plan));
+  });
+}
+export const createPlanMovements = (rawId: unknown) => changePlan(rawId, (repo, user, id) => repo.createPlanMovements(user, id));
+export const deletePlanMovements = (rawId: unknown) => changePlan(rawId, (repo, user, id) => repo.deletePlanMovements(user, id));
 export function deleteSource(kind: SourceKind, rawId: unknown) {
   return Effect.gen(function* () {
     const user = yield* CurrentUser;

@@ -49,6 +49,7 @@ export function Shelf({ copy, items, counts, onAdd }: ShelfProps) {
             <Txt size={12} color={color.inkMuted} style={[styles.text, { marginTop: 3 }]}>{look.sub}</Txt>
             <Txt size={12} color={look.tint} style={[styles.text, { marginTop: 6 }]}>{look.line}</Txt>
             {look.pending ? <Txt size={12} color={color.danger} style={[styles.text, { marginTop: 4 }]}>{look.pending}</Txt> : null}
+            {look.note ? <Txt size={12} color={color.inkMuted} style={[styles.text, { marginTop: 4 }]}>{look.note}</Txt> : null}
           </Tap>
         ))}
         <Tap onPress={onAdd} style={[styles.card, styles.add, items.length % 2 === 0 && { flexBasis: "100%" }]}>

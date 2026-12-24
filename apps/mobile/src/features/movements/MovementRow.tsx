@@ -94,14 +94,15 @@ interface SwipeableMovementProps {
 /** The same row, with what can be done with it on its sides. */
 export const SwipeableMovement = memo(function SwipeableMovement({ movement, onSettle }: SwipeableMovementProps) {
   const swipe = useRef<SwipeableMethods>(null);
-  const waiting = movement.kind === "transfer" ? [] : movement.splits.filter((line) => line.state === "Pending");
-  // With several pending lines, each one is settled in the detail.
-  const line = waiting.length === 1 ? waiting[0] : undefined;
+  const waiting = movement.splits.filter((line) => line.state === "Pending");
+  // Money that arrives at one account is settled at once; otherwise, each pending line in the detail.
+  const together = movement.kind !== "expense" && new Set(waiting.map((line) => line.account.id)).size === 1;
+  const line = together || waiting.length === 1 ? waiting[0] : undefined;
   const edit = { name: "edit", label: "Editar", run: () => openSheet(<EditMovementSheet id={movement.id} />) };
   const remove = { name: "delete", label: "Eliminar", run: () => openSheet(<DeleteMovementSheet movement={movement} />) };
   const settle = line && {
     name: "settle",
-    label: movement.kind === "income" ? "Cobrado" : "Pagado",
+    label: { income: "Cobrado", expense: "Pagado", transfer: "Hecho" }[movement.kind],
     run: () => onSettle({ movement_id: movement.id, line_id: line.id }),
   };
   const side = ({ name, label, run }: typeof edit, icon: IconName, background: string, width: number) => (

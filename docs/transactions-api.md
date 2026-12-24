@@ -225,9 +225,9 @@ Una transferencia entre cuentas propias usa el mismo endpoint con otro cuerpo:
 }
 ```
 
-Hay un origen y uno o más destinos: cuentas propias, distintas entre sí y del origen, con importes
-positivos que suman exactamente `amount`. No admite `category_id` ni `state`: se crea siempre completada,
-por lo que la respuesta tiene `is_internal_transfer: true`. Cualquier cuenta ajena o inexistente devuelve
+Hay un origen y uno o más destinos: cuentas propias, distintas del origen, con importes positivos que suman
+exactamente `amount`. Un destino se puede repetir si cada línea cuenta para un objetivo distinto. No admite
+`category_id`. Cada línea admite `state`: `Completed` por defecto, o `Pending` si el dinero aún no se ha movido. Cualquier cuenta ajena o inexistente devuelve
 `400 ValidationError` sin escribir nada.
 
 ### Presupuestos y objetivos por línea
@@ -255,12 +255,12 @@ Ambos exigen sesión y origen web permitido, y devuelven `404 TransactionNotFoun
 
 ## Pagar, cobrar o repartir un movimiento
 
-`PUT /transactions/:transactionId/splits` sustituye atómicamente el reparto completo de un ingreso o gasto,
+`PUT /transactions/:transactionId/splits` sustituye atómicamente el reparto completo de un movimiento,
 conservando el importe total, tipo, origen, descripción, categoría y fecha del movimiento.
 El cuerpo es `{ "splits": [...] }`, con el mismo formato de creación y suma exacta.
 Esto permite liquidar un devengo pendiente, repartir un cobro entre varias cuentas o dejar una parte pendiente.
 Repetir el mismo reparto no duplica el dinero; los identificadores de los splits se regeneran.
-No modifica transferencias. Los splits `Completed` afectan a los saldos y al progreso del origen;
+En una transferencia, el origen no puede ser también destino. Los splits `Completed` afectan a los saldos y al progreso del origen;
 los `Pending` se muestran como pendientes. La fecha de los cálculos existentes sigue siendo `created_at`
 del movimiento, no la fecha de liquidación.
 

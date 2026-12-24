@@ -127,7 +127,8 @@ export function Figure({ x, y, color = "#1a120d", shadow = 100 }: { x: number; y
 
 /* El orbe de la portada como medida: se llena de oro hasta `percent`. Un objetivo
    sube con lo ahorrado; un presupuesto baja con lo que queda, en terracota cuando
-   apura el límite, y `paceLevel` marca dónde debería ir hoy. */
+   apura el límite, y `paceLevel` marca dónde debería ir hoy. `gold` es la parte de lo
+   lleno que va en oro, por debajo del resto. */
 export function LevelOrb({
   percent,
   label,
@@ -135,6 +136,7 @@ export function LevelOrb({
   tone = "gold",
   paceLevel = null,
   dashed = false,
+  gold,
 }: {
   percent: number;
   label: string;
@@ -143,6 +145,7 @@ export function LevelOrb({
   tone?: "gold" | "ember" | "tide";
   paceLevel?: number | null;
   dashed?: boolean;
+  gold?: number;
 }) {
   const clipId = `level-orb-${useId().replace(/:/g, "")}`;
   const y = (value: number) => 106 - Math.max(0, Math.min(100, value));
@@ -177,6 +180,15 @@ export function LevelOrb({
           />
           <rect y="-1" width="112" height="1.5" fill="#fff1cf" />
         </g>
+        {gold === undefined ? null : (
+          <rect
+            width="112"
+            height="112"
+            fill="url(#paint-orb)"
+            className="transition-transform duration-1000 ease-cinema motion-reduce:transition-none"
+            style={{ transform: `translateY(${y(gold)}px)` }}
+          />
+        )}
         <PaintTexture width={112} height={112} />
         {paceLevel === null ? null : (
           <line

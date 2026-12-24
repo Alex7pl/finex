@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { failure, runner } from "../commands.fixtures.test-support.js";
 import { dashboardFixture } from "../dashboard/dashboard.fixtures.test-support.js";
-import { sourcesCommands } from "./sources.commands.js";
+import { plannerCommands, sourcesCommands } from "./sources.commands.js";
 import { classes, dividends, mortgage, salary, source } from "./sources.fixtures.test-support.js";
 
 const debt = sourcesCommands("debt");
@@ -81,4 +81,23 @@ test("whole month: registers as settled only what is active and not registered, 
   });
   // An expired session stops the whole month.
   await assert.rejects(month(401, dividends.id));
+});
+
+test("planner: a plan is saved quietly, creates its movements after saving and is undone", async () => {
+  const { calls, run } = runner(() => salary);
+  const plan = { amount: null, stay: [], transfers: [{ account_id: mortgage.id, amount: "400.00", goals: [] }], budgets: [] };
+  const fields = { source_id: salary.id, plan: JSON.stringify(plan) };
+  assert.deepEqual(await run(plannerCommands["save-plan"], fields), { ok: true, message: "" });
+  assert.equal((await run(plannerCommands["create-plan"], fields)).ok, true);
+  assert.equal((await run(plannerCommands["undo-plan"], fields)).ok, true);
+  const to = `/incomes/${salary.id}/plan`;
+  assert.deepEqual(calls, [["PUT", to, plan], ["PUT", to, plan], ["POST", `${to}/movements`], ["DELETE", `${to}/movements`]]);
+  for (const bad of [{ plan: "{}" }, { plan: "nope" }, { source_id: "nope" }])
+    assert.equal((await run(plannerCommands["create-plan"], { ...fields, ...bad })).ok, false);
+  assert.equal(calls.length, 4);
+  // Lo que se espera este mes es lo que se registra de una vez.
+  const variable = { ...dividends, plan: { ...plan, month: { amount: "120.50", income: null, transfers: [] } } };
+  const month = runner((path) => (path.startsWith("/incomes?") ? { items: [variable] } : transaction));
+  await month.run(income["accrue-month"], {});
+  assert.equal((month.calls[1]![2] as { amount: string }).amount, "120.50");
 });

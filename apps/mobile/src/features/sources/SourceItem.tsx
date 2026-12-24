@@ -18,7 +18,7 @@ import {
 import { TransactionList } from "@finex/shared/transactions/transactions.schema.js";
 import { router } from "expo-router";
 import { View } from "react-native";
-import { useAccounts, useCategories, useSources } from "@/data/queries";
+import { useAccounts, useBudgets, useCategories, useSources } from "@/data/queries";
 import { useAction, useApi } from "@/data/query";
 import { LastMovements } from "@/features/movements/LastMovements";
 import { Hero } from "@/features/plan/Hero";
@@ -36,6 +36,7 @@ import { SplitBar, SplitLegend } from "@/ui/SplitBar";
 import { color, gutter } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
 import { DeleteSourceSheet } from "./DeleteSourceSheet";
+import { IncomePlanner } from "./IncomePlanner";
 import { PaySheet } from "./PaySheet";
 import { SourceSheet } from "./SourceSheet";
 
@@ -58,6 +59,7 @@ export function SourceItem({ kind, id }: { kind: SourceKind; id: string }) {
   const movements = useApi(`/transactions?${kind}Id=${id}&limit=6`, TransactionList);
   const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
+  const budgets = useBudgets();
   const toggle = useAction(sourcesCommands(kind)["toggle-source"]);
   const settle = useAction(movementsCommands.settle);
   const item = useItem(sources.data?.items, id);
@@ -111,6 +113,10 @@ export function SourceItem({ kind, id }: { kind: SourceKind; id: string }) {
       <ScreenTitle sub={`${card.status} · ${account} · ${category}`}>{item.name}</ScreenTitle>
       <Hero look={look} note={card.orbNote} />
       <View style={{ paddingHorizontal: gutter }}>
+        {/* If the account it arrives at changes, the plan that counts is the one the API has saved. */}
+        {kind === "income" && accounts.length && budgets.data ? (
+          <IncomePlanner key={item.account_id} item={item} accounts={accounts} budgets={budgets.data.items} month={month} />
+        ) : null}
         <SectionTitle>{detail.curve ? "Lo que queda por pagar" : copy.bars}</SectionTitle>
         {detail.curve ? <Curve curve={detail.curve} /> : <Months detail={detail} />}
         <Stats items={detail.stats} style={{ marginTop: 24 }} />

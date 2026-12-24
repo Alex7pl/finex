@@ -45,7 +45,7 @@ export type MovementPayload =
       amount: string;
       description: string | null;
       from_account_id: string;
-      splits: { account_id: string; amount: string; budget_id: string | null }[];
+      splits: { account_id: string; amount: string; state: "Pending" | "Completed"; budget_id: string | null }[];
     };
 
 const isDate = (value: string) =>
@@ -104,7 +104,7 @@ function awayFrom(draft: MovementDraft, accounts: Accounts): MovementDraft {
 export const changeFrom = (draft: MovementDraft, from: string, accounts: Accounts) =>
   awayFrom({ ...draft, from }, accounts);
 
-/* Al cambiar de tipo se suelta lo que el nuevo no admite: categoría, presupuestos y pendientes. */
+/* Al cambiar de tipo se suelta lo que el nuevo no admite: categoría y presupuestos. */
 export function changeType(
   draft: MovementDraft,
   type: MovementType,
@@ -120,15 +120,12 @@ export function changeType(
       lines: draft.lines.map((line) => ({
         ...line,
         budget: allowed.some((budget) => budget.id === line.budget) ? line.budget : "",
-        pending: type === "transfer" ? false : line.pending,
       })),
     },
     accounts,
   );
 }
 
-export const canAddLine = (draft: MovementDraft, accounts: Accounts) =>
-  draft.type !== "transfer" || draft.lines.length < lineAccounts(draft, accounts).length;
 /* Otra línea, en una cuenta que aún no esté si queda alguna. */
 export function addLine(draft: MovementDraft, accounts: Accounts): MovementDraft {
   const usable = lineAccounts(draft, accounts);
@@ -317,15 +314,12 @@ export function movementPayload(
     account_id: line.account,
     amount: decimal(amounts[index]!),
     budget_id: line.budget || null,
-    pending: line.pending,
+    state: line.pending ? ("Pending" as const) : ("Completed" as const),
   }));
   if (draft.type === "transfer") {
     if (!isUuid(draft.from)) return fail("Elige de qué cuenta sale el dinero.");
-    const accounts = lines.map((line) => line.account_id);
-    if (accounts.includes(draft.from))
+    if (lines.some((line) => line.account_id === draft.from))
       return fail("El dinero no puede volver a la cuenta de la que sale.");
-    if (new Set(accounts).size !== accounts.length)
-      return fail("Cada línea tiene que ir a una cuenta distinta.");
     return {
       ok: true,
       payload: {
@@ -334,7 +328,7 @@ export function movementPayload(
         amount: total,
         description: description || null,
         from_account_id: draft.from,
-        splits: lines.map(({ pending: _pending, ...line }) => line),
+        splits: lines,
       },
     };
   }
@@ -348,10 +342,7 @@ export function movementPayload(
       amount: total,
       description: description || null,
       category_id: draft.category,
-      splits: lines.map(({ pending, ...line }) => ({
-        ...line,
-        state: pending ? "Pending" : "Completed",
-      })),
+      splits: lines,
     },
   };
 }

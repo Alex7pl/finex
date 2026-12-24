@@ -1,3 +1,5 @@
+import type { UpdatedAccount } from "@finex/shared/accounts/accounts.schema.js";
+import type { BudgetDto } from "@finex/shared/budgets/budgets.schema.js";
 import { shortDate } from "@finex/shared/dates.js";
 import type { SourceDto, SourceHistory } from "@finex/shared/ledger/ledger.schema.js";
 import { movementTitle, transactionAmount } from "@finex/shared/movements/movements.format.js";
@@ -14,6 +16,7 @@ import type { TransactionDto } from "@finex/shared/transactions/transactions.sch
 import { PauseIcon, PencilSimpleIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import { LevelOrb } from "@/components/art/Paint.js";
+import { IncomePlanner } from "./IncomePlanner.js";
 import { SourcesCurve } from "./SourcesCurve.js";
 import { useSourceFetcher } from "./SourcesDialogs.js";
 
@@ -35,6 +38,8 @@ export function SourcesDetail({
   movements,
   month,
   income,
+  accounts,
+  budgets,
   accountName,
   categoryName,
   onPay,
@@ -48,6 +53,8 @@ export function SourcesDetail({
   month: string;
   /** Lo que entra fijo cada mes, en céntimos. */
   income: number;
+  accounts: readonly UpdatedAccount[];
+  budgets: readonly BudgetDto[];
   accountName: string;
   categoryName: string;
   onPay: () => void;
@@ -143,6 +150,11 @@ export function SourcesDetail({
           </button>
         </div>
       </div>
+
+      {/* Si cambia la cuenta donde llega, el reparto que manda es el que ha guardado la API. */}
+      {item.kind === "income" ? (
+        <IncomePlanner key={item.account_id} item={item} accounts={accounts} budgets={budgets} month={month} />
+      ) : null}
 
       <div className="flex flex-wrap gap-x-10 gap-y-8">
         <div className="flex flex-[1.4_1_320px] flex-wrap items-center gap-5">
