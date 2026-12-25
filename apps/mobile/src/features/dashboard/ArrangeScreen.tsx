@@ -50,7 +50,6 @@ export function ArrangeScreen() {
   return (
     <Screen
       title="Organiza tu resumen"
-      titled
       footer={
         <>
           <Button kind="secondary" label="Restablecer" onPress={() => { resetLayout(); setPicked(null); toast("Resumen restablecido."); }} />

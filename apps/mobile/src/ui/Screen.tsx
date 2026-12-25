@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useScrollToTop } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,13 +8,6 @@ import { Icon } from "./Icon";
 import { Tap } from "./Tap";
 import { color, gutter, target } from "./theme";
 import { Txt } from "./Txt";
-
-/** Whether the big title has already gone under the bar, for screens with their own list. */
-export function useScrolled() {
-  const [scrolled, setScrolled] = useState(false);
-  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(nativeEvent.contentOffset.y > 48);
-  return { scrolled, onScroll };
-}
 
 /** Pulling down asks the API again for everything on screen. */
 export function useRefresh() {
@@ -31,14 +24,10 @@ export function useRefresh() {
 interface ScreenBarProps {
   title: string;
   scrolled: boolean;
-  /** What the bar says until the title takes its place. */
-  eyebrow?: string;
   back?: { label: string; onPress: () => void };
-  /** Buttons on the right. */
-  actions?: ReactNode;
 }
 
-export function ScreenBar({ title, scrolled, eyebrow, back, actions }: ScreenBarProps) {
+function ScreenBar({ title, scrolled, back }: ScreenBarProps) {
   const insets = useSafeAreaInsets();
   const progress = useDerivedValue(() => withTiming(scrolled ? 1 : 0, { duration: 200 }));
   const shown = useAnimatedStyle(() => ({ opacity: progress.get() }));
@@ -51,12 +40,7 @@ export function ScreenBar({ title, scrolled, eyebrow, back, actions }: ScreenBar
             <Icon name="CaretLeft" color={color.petrol} />
             <Animated.View style={hidden}><Txt color={color.petrol}>{back.label}</Txt></Animated.View>
           </Tap>
-        ) : (
-          <Animated.View style={[{ flex: 1 }, hidden]}>
-            <Txt size={13} color={color.inkMuted}>{eyebrow}</Txt>
-          </Animated.View>
-        )}
-        <View style={styles.actions}>{actions}</View>
+        ) : null}
         <Animated.View pointerEvents="none" style={[styles.barTitle, shown]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Txt size={16} font="semibold" numberOfLines={1}>{title}</Txt>
         </Animated.View>
@@ -68,44 +52,40 @@ export function ScreenBar({ title, scrolled, eyebrow, back, actions }: ScreenBar
 
 interface ScreenTitleProps {
   children: string;
-  /** Last word, in italics. */
-  em?: string;
   sub?: string;
 }
 
-export const ScreenTitle = ({ children, em, sub }: ScreenTitleProps) => (
+export const ScreenTitle = ({ children, sub }: ScreenTitleProps) => (
   <View style={{ paddingHorizontal: gutter, paddingTop: 4 }}>
     <Txt font="serif" size={44} style={{ letterSpacing: -0.6 }} accessibilityRole="header">
       {children}
-      {em ? <Txt font="italic" size={44}> {em}</Txt> : null}
     </Txt>
     {sub ? <Txt size={14} color={color.inkMuted} style={{ marginTop: 8 }}>{sub}</Txt> : null}
   </View>
 );
 
-interface ScreenProps extends Omit<ScreenBarProps, "scrolled"> {
+type ScreenProps = ({ header: ReactElement } | Omit<ScreenBarProps, "scrolled">) & {
   background?: string;
-  /** Its title is always in the bar: there is no big one. */
-  titled?: boolean;
   /** Actions that stay in sight. */
   footer?: ReactNode;
   children: ReactNode;
-}
+};
 
 /** A page that scrolls under its bar. */
-export function Screen({ background = color.canvas, titled = false, footer, children, ...bar }: ScreenProps) {
+export function Screen({ background = color.canvas, footer, children, ...bar }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const { scrolled, onScroll } = useScrolled();
+  const [scrolled, setScrolled] = useState(false);
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(nativeEvent.contentOffset.y > 48);
   const refresh = useRefresh();
   const scroll = useRef<ScrollViewInstance>(null);
   // Pressing the tab that is already open.
   useScrollToTop(scroll);
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
-      <ScreenBar {...bar} scrolled={titled || scrolled} />
+      {"header" in bar ? bar.header : <ScreenBar {...bar} scrolled={!bar.back || scrolled} />}
       <ScrollView
         ref={scroll}
-        onScroll={onScroll}
+        onScroll={"back" in bar ? onScroll : undefined}
         scrollEventThrottle={32}
         refreshControl={refresh}
         contentContainerStyle={{ paddingBottom: 28 }}
@@ -126,6 +106,5 @@ const styles = StyleSheet.create({
   barTitle: { position: "absolute", left: 90, right: 90, alignItems: "center" },
   barLine: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1, backgroundColor: color.border },
   back: { minWidth: target, height: target, marginLeft: -12, flexDirection: "row", alignItems: "center", gap: 4 },
-  actions: { flexDirection: "row", alignItems: "center" },
   footer: { flexDirection: "row", gap: 8, paddingHorizontal: gutter, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.border },
 });

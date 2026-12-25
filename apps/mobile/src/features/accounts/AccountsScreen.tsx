@@ -9,12 +9,12 @@ import { useAccounts } from "@/data/queries";
 import { useApi } from "@/data/query";
 import { openMovements } from "@/features/movements/filters";
 import { MovementDetailSheet } from "@/features/movements/MovementDetailSheet";
-import { ProfileButton } from "@/features/profile/ProfileButton";
+import { TabHeader } from "@/features/navigation/TabHeader";
 import { AddArch, Arch } from "@/ui/Arch";
 import { Icon } from "@/ui/Icon";
 import { Empty, Row, RowDate, SectionTitle } from "@/ui/List";
 import { Loading } from "@/ui/Loading";
-import { Screen, ScreenTitle } from "@/ui/Screen";
+import { Screen } from "@/ui/Screen";
 import { openSheet } from "@/ui/sheets";
 import { Tap } from "@/ui/Tap";
 import { color, gutter, target } from "@/ui/theme";
@@ -27,15 +27,14 @@ import { TransferSheet } from "./TransferSheet";
 export function AccountsScreen() {
   const accounts = useAccounts();
   const transfers = useApi("/transactions?internalTransfer=true&limit=6&sortOrder=desc", TransactionList);
-  if (!accounts.data) return <Screen title="Cuentas"><Loading of={[accounts]} /></Screen>;
+  if (!accounts.data) return <Screen header={<TabHeader title="Cuentas" />}><Loading of={[accounts]} /></Screen>;
 
   const list = accounts.data;
   const { total, share } = accountsSplit(list);
   const canMove = list.length > 1;
   const openMenu = (account: UpdatedAccount) => openSheet(<AccountMenu account={account} canMove={canMove} />);
   return (
-    <Screen title="Cuentas" eyebrow={list.length === 1 ? "1 cuenta" : `${list.length} cuentas`} actions={<ProfileButton />}>
-      <ScreenTitle em="cuentas" sub="Dónde está tu dinero, y cómo moverlo entre tus cuentas.">Tus</ScreenTitle>
+    <Screen header={<TabHeader title="Cuentas" />}>
       <View style={styles.total} accessible>
         <Txt size={13} font="medium" color={color.inkMuted}>Total en tus cuentas</Txt>
         <Txt font="serif" size={52} style={{ marginTop: 4 }}>{total}</Txt>
@@ -104,7 +103,7 @@ export function AccountsScreen() {
 }
 
 const styles = StyleSheet.create({
-  total: { paddingHorizontal: gutter, paddingTop: 24 },
+  total: { paddingHorizontal: gutter, paddingTop: 18 },
   section: { paddingHorizontal: gutter },
   list: { borderTopWidth: 1, borderTopColor: color.cardLine, backgroundColor: color.surface },
   account: { paddingTop: 14, paddingBottom: 10, paddingLeft: gutter, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: color.cardLine },

@@ -1,3 +1,4 @@
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { iconPaths } from "./icon-paths";
 import { color as palette } from "./theme";
@@ -12,3 +13,9 @@ export function Icon({ name, size = 20, color = palette.ink }: { name: IconName;
     </Svg>
   );
 }
+
+export const Disclosure = ({ expanded = false }: { expanded?: boolean }) => (
+  <View style={{ transform: [{ rotate: expanded ? "-90deg" : "90deg" }] }}>
+    <Icon name="CaretRight" size={16} color={palette.petrol} />
+  </View>
+);

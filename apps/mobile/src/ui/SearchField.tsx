@@ -3,15 +3,17 @@ import { Icon } from "./Icon";
 import { color, font } from "./theme";
 
 interface SearchFieldProps {
+  autoFocus?: boolean;
   label: string;
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
 }
 
-export const SearchField = ({ label, placeholder, value, onChange }: SearchFieldProps) => (
+export const SearchField = ({ autoFocus, label, placeholder, value, onChange }: SearchFieldProps) => (
   <View>
     <TextInput
+      autoFocus={autoFocus}
       accessibilityLabel={label}
       placeholder={placeholder}
       placeholderTextColor={color.placeholder}

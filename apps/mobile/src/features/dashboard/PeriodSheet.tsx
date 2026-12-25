@@ -39,6 +39,10 @@ export function PeriodSheet({ filters }: { filters: DashboardFilters }) {
     showPeriod({ period });
     close();
   };
+  const showMonth = () => {
+    showPeriod({ month: last ? null : month });
+    close();
+  };
   return (
     <Sheet
       title="¿Qué fechas quieres ver?"
@@ -54,7 +58,11 @@ export function PeriodSheet({ filters }: { filters: DashboardFilters }) {
         <Tap onPress={() => setMonth(shiftMonth(month, -1))} accessibilityLabel="Mes anterior" style={styles.arrow}>
           <Icon name="CaretLeft" size={18} />
         </Tap>
-        <Txt font="semibold" accessibilityLiveRegion="polite">{monthLabel(month)}</Txt>
+        <Tap onPress={showMonth} style={styles.month}>
+          <Txt font="semibold" size={14} color={color.petrol} accessibilityLiveRegion="polite" style={{ textDecorationLine: "underline" }}>
+            Ver {monthLabel(month)}
+          </Txt>
+        </Tap>
         <Tap
           onPress={() => setMonth(shiftMonth(month, 1))}
           disabled={last}
@@ -105,6 +113,7 @@ export function PeriodSheet({ filters }: { filters: DashboardFilters }) {
 
 const styles = StyleSheet.create({
   header: { marginTop: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  month: { flexShrink: 1, minHeight: target, justifyContent: "center" },
   arrow: { width: target, height: target, alignItems: "center", justifyContent: "center" },
   // Six weeks tall whatever the month: the sheet does not jump when it changes.
   grid: { flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", minHeight: 28 + target * 6 },

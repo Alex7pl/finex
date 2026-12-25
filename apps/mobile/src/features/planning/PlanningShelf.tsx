@@ -23,7 +23,7 @@ export function PlanningShelf({ direction }: { direction: PlanningDirection }) {
   const items = budgets.data.items.filter((budget) => budget.direction === direction);
   const flagged = items.filter(isFlagged).length;
   return (
-    <ShelfPage copy={copy} eyebrow={`${items.length} ${items.length === 1 ? copy.one : copy.many}`}>
+    <ShelfPage copy={copy}>
       <Total label={copy.total} {...planningSummary(items)} />
       <Shelf
         copy={copy}

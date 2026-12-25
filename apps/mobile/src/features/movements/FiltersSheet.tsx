@@ -1,4 +1,4 @@
-import { states } from "@finex/shared/movements/movements.filters.js";
+import { kinds, states } from "@finex/shared/movements/movements.filters.js";
 import { View } from "react-native";
 import { useAccounts, useBudgets, useCategories } from "@/data/queries";
 import { CategoryPicker } from "@/features/categories/CategoryPicker";
@@ -43,9 +43,20 @@ export function FiltersSheet() {
         </>
       }
     >
+      <SectionTitle style={{ paddingTop: 4 }}>Tipo</SectionTitle>
+      <Chips>
+        {kinds.map(({ label, value }) => (
+          <Chip
+            key={value}
+            label={label}
+            on={filters.kind === value}
+            onPress={() => changeFilters({ kind: filters.kind === value ? null : value })}
+          />
+        ))}
+      </Chips>
       {accounts.length ? (
         <>
-          <SectionTitle style={{ paddingTop: 4 }}>Cuentas</SectionTitle>
+          <SectionTitle style={{ paddingTop: 22 }}>Cuentas</SectionTitle>
           <Chips>
             {accounts.map((account) => {
               const on = filters.accounts.includes(account.id);

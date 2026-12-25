@@ -29,10 +29,10 @@ export function SourcesShelf({ kind }: { kind: SourceKind }) {
   if (!own.data || !others.data) return <ShelfPage copy={copy}><Loading of={[own, others]} /></ShelfPage>;
 
   const { items } = own.data;
-  const { eyebrow, todo, ...total } = sourcesSummary(kind, items, others.data.items, month);
+  const { todo, ...total } = sourcesSummary(kind, items, others.data.items, month);
   const b = items.filter(matchesStatus("b", month)).length;
   return (
-    <ShelfPage copy={copy} eyebrow={eyebrow}>
+    <ShelfPage copy={copy}>
       <Total label={copy.total} {...total} />
       {todo ? (
         <Button

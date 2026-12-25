@@ -25,7 +25,7 @@ export const applied = (filters: MovementFilters): MovementFilters => ({
 /** How many are set in the filters sheet. */
 export const filterCount = (filters: MovementFilters) =>
   filters.accounts.length +
-  [filters.budget, filters.category, filters.state, filters.min, filters.max, filters.sort === "amount"].filter(Boolean).length;
+  [filters.kind, filters.budget, filters.category, filters.state, filters.min, filters.max, filters.sort === "amount"].filter(Boolean).length;
 
 /** Goes to the Movements tab showing only what these filters say. */
 export function openMovements(filters: Partial<MovementFilters>) {

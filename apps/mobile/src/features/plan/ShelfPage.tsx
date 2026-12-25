@@ -1,25 +1,31 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { ProfileButton } from "@/features/profile/ProfileButton";
+import { TabHeader } from "@/features/navigation/TabHeader";
 import { Stats } from "@/ui/Figures";
-import { Screen, ScreenTitle } from "@/ui/Screen";
+import { Icon, type IconName } from "@/ui/Icon";
+import { Screen } from "@/ui/Screen";
 import { SplitBar, SplitLegend } from "@/ui/SplitBar";
 import { Tap } from "@/ui/Tap";
 import { color, gutter } from "@/ui/theme";
 import { Txt } from "@/ui/Txt";
-import { planPages, showSection } from "./plan";
+import { planPages, showSection, type PlanSection } from "./plan";
 
 interface ShelfPageProps {
   copy: (typeof planPages)[number];
-  eyebrow?: string;
   children: ReactNode;
 }
 
+const icons: Record<PlanSection, IconName> = {
+  budgets: "ChartPieSlice",
+  goals: "Target",
+  incomes: "ArrowDownLeft",
+  debts: "HandCoins",
+};
+
 /** The frame of the four sections of the plan. */
-export const ShelfPage = ({ copy, eyebrow, children }: ShelfPageProps) => (
-  <Screen title={copy.shelf} eyebrow={eyebrow} actions={<ProfileButton />}>
-    <ScreenTitle em={copy.many} sub={copy.description}>Tus</ScreenTitle>
-    <View style={styles.tabs}>
+export const ShelfPage = ({ copy, children }: ShelfPageProps) => (
+  <Screen header={<TabHeader title="Plan" />}>
+    <View style={styles.tabs} accessibilityRole="tablist">
       {planPages.map(({ section, shelf }) => {
         const on = section === copy.section;
         return (
@@ -27,10 +33,14 @@ export const ShelfPage = ({ copy, eyebrow, children }: ShelfPageProps) => (
             key={section}
             onPress={() => { if (!on) showSection(section); }}
             accessibilityRole="tab"
+            accessibilityLabel={shelf}
             accessibilityState={{ selected: on }}
-            style={[styles.tab, on && { borderBottomColor: color.goldDeep }]}
+            style={[styles.tab, on && { backgroundColor: color.petrolDeep }]}
           >
-            <Txt size={14} font={on ? "semibold" : "sans"} color={on ? color.ink : color.inkMuted} maxFontSizeMultiplier={1.1}>{shelf}</Txt>
+            <Icon name={icons[section]} size={21} color={on ? color.gold : color.petrol} />
+            <Txt size={12} font="medium" color={on ? color.ivory : color.inkSoft} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>
+              {section === "incomes" ? "Ingresos" : shelf}
+            </Txt>
           </Tap>
         );
       })}
@@ -65,14 +75,19 @@ export const Total = ({ label, total, stats, segments }: TotalProps) => (
 
 const styles = StyleSheet.create({
   tabs: {
-    marginTop: 14,
-    marginHorizontal: gutter,
     flexDirection: "row",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: color.cardLine,
+    marginHorizontal: 12,
+    marginTop: 12,
+    padding: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
   },
-  tab: { minHeight: 46, marginBottom: -1, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
-  total: { paddingHorizontal: gutter, paddingTop: 24 },
+  tab: {
+    flexGrow: 1, flexShrink: 1, minHeight: 58, alignItems: "center", justifyContent: "center",
+    gap: 4, paddingHorizontal: 4, borderRadius: 9,
+  },
+  total: { paddingHorizontal: gutter, paddingTop: 18 },
   stats: { marginTop: 18, paddingTop: 16, rowGap: 14, borderTopWidth: 1, borderTopColor: color.cardLine },
 });
